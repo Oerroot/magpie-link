@@ -1,7 +1,7 @@
 {
   "name": "magpie-link",
   "version": "0.1.0",
-  "description": "Magpie Link：通过自己的公网中继，让多台电脑上的 Magpie 网关互相可达（自建反向 WebSocket 隧道，不依赖 Tailscale / ngrok / frp）",
+  "description": "Magpie Link：零配置自建公网中继 + 分组名自动配对，让多台电脑上的 Magpie 网关互相可达（不依赖 Tailscale / ngrok / frp）",
   "type": "module",
   "main": "./index.mjs",
   "files": [
@@ -38,21 +38,12 @@
   "magpie": {
     "name": "Magpie Link",
     "summary": {
-      "zh": "通过自建公网中继，把多台电脑的 Magpie 网关互相打通：本机对外暴露自己的网关，同时把对端设备的网关映射到本机回环端口，配合内置 Remote magpie 使用。",
-      "en": "Reach Magpie gateways on your other computers through your own relay: expose this computer's gateway and map peers' gateways onto loopback ports for the built-in Remote magpie provider."
+      "zh": "零配置中继 + 分组名自动配对：两端 Magpie 插件填相同的 group 即可互相发现并打通网关，本机用一个回环端口按设备 ID 自动选路，配合内置 Remote magpie 使用。",
+      "en": "Zero-config relay + group-name pairing: Magpie plugins with the same group discover each other and tunnel gateway requests over one loopback port, for the built-in Remote magpie provider."
     },
     "options": {
       "relayUrl": "wss://relay.example.com/ws",
-      "deviceId": "home",
-      "token": "replace-with-your-device-token",
-      "localGatewayUrl": "http://127.0.0.1:3425",
-      "peers": [
-        {
-          "name": "company",
-          "deviceId": "company",
-          "listenPort": 3426
-        }
-      ]
+      "group": "my-magpie-group"
     }
   }
 }

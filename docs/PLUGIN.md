@@ -1,9 +1,12 @@
 # magpie-link（Magpie 插件）
 
-通过自建公网中继（`magpie-link-relay`），让多台电脑上的 Magpie 网关互相可达。
+零配置公网中继 + **分组名自动配对**：两端 Magpie 插件写相同的 `group` 即可互相发现并打通网关，不需要 token、密码或其他设备配置。
 
 - **暴露本机网关**：插件作为 Bun 插件运行在 Magpie 插件宿主里，常驻一条到中继的 WebSocket 连接；收到转发给本机的请求后以 `Via: 1.1 magpie-link` 转发给本机 Magpie 网关（默认 `http://127.0.0.1:3425`）。
-- **调用对端网关**：为 `peers` 中的每个设备在本机回环地址开一个 HTTP 端口（如 `127.0.0.1:3426`），把请求经中继转发到对端；然后在 Magpie 里用内置的 **Remote magpie** 供应商指向这个端口即可。
+- **调用对端网关**：插件在本机回环开一个端口（默认 `127.0.0.1:3426`）：
+  - 组内只有一台其他在线设备：直接访问 `/...` 自动路由给它；
+  - 多台设备：用 `/<设备ID>/...` 指定对端；
+  - 然后在 Magpie 里用内置的 **Remote magpie** 供应商指向这个地址即可。
 
 ## 安装
 
@@ -32,36 +35,41 @@ magpie plugin add magpie-link
 - 通过 `github:` / `git+ssh://` / npm 安装时，用包名 `magpie-link`；
 - 以本地目录安装时，插件名要写**安装时用的目录路径**（`magpie plugin options magpie-link ...` 会提示找不到插件）。
 
-被调用方（比如公司电脑，只暴露本机网关）：
+**配对最简只需要两项**（两端写相同的 `group`）：
+
+```sh
+magpie plugin options magpie-link '{
+  "relayUrl": "wss://relay.example.com/ws",
+  "group": "my-private-group"
+}'
+```
+
+- `deviceId` 不填会自动生成并持久化（形如 `dw-tx93dqr95l-7561`）；
+- `listenPort` 不填默认 `3426`；
+- `localGatewayUrl` 不填默认按 `MAGPIE_ADDR` 推导，否则 `http://127.0.0.1:3425`。
+
+被调用方（比如公司电脑）还需要：
 
 ```sh
 magpie lan tunnels on
 magpie gateway-key add home-laptop          # 记下 sk-magpie-key-…
-
-magpie plugin options magpie-link '{
-  "relayUrl": "wss://relay.example.com/ws",
-  "deviceId": "company",
-  "token": "<company 的 token>",
-  "localGatewayUrl": "http://127.0.0.1:3425",
-  "peers": []
-}'
 ```
 
-调用方（比如家里电脑，把 company 映射到本机 3426）：
+调用方（比如家里电脑）：
 
 ```sh
-magpie plugin options magpie-link '{
-  "relayUrl": "wss://relay.example.com/ws",
-  "deviceId": "home",
-  "token": "<home 的 token>",
-  "localGatewayUrl": "http://127.0.0.1:3425",
-  "peers": [
-    { "name": "company", "deviceId": "company", "listenPort": 3426 }
-  ]
-}'
-
-magpie provider add remote-magpie <company 的网关 key> url=http://127.0.0.1:3426 id=company
+# 组内只有一台其他在线设备时（默认本地端口 3426）
+magpie provider add remote-magpie <对方的网关 key> url=http://127.0.0.1:3426 id=company
 magpie models | grep company/
+
+# 组内有多台其他在线设备时，用设备 ID 前缀
+magpie provider add remote-magpie <对方的网关 key> url=http://127.0.0.1:3426/<对方设备ID> id=company
+```
+
+查看配对状态：
+
+```sh
+curl -s http://127.0.0.1:3426/__magpie_link/status
 ```
 
 字段说明：
@@ -69,18 +77,19 @@ magpie models | grep company/
 | 字段 | 必填 | 说明 |
 | --- | --- | --- |
 | `relayUrl` | ✅ | 中继地址 `wss://…/ws`；`https://`/`http://` 自动转换为 `wss://`/`ws://`，主机名后无路径时补 `/ws` |
-| `deviceId` | ✅ | 本机设备 ID，对应中继配置里的设备名 |
-| `token` | ✅ | 本机设备 token |
+| `group` | ✅ | 配对分组名（1–64 个字符）；两端相同即同组，相当于房间口令，请勿使用易猜名称 |
+| `deviceId` | ❌ | 本机设备 ID（字母、数字、`.`、`_`、`-`，1–64 位，不能是 `v1`/`v1beta`/`api`/`mcp`/`healthz`/`responses`/`codex`/`oauth`）；不填自动生成并持久化 |
+| `listenPort` | ❌ | 本地回环监听端口，默认 `3426`；不能与本机 Magpie 网关端口相同 |
 | `localGatewayUrl` | ❌ | 本机 Magpie 网关；默认从 `MAGPIE_ADDR` 推导，否则 `http://127.0.0.1:3425` |
-| `peers` | ❌ | `[{ name?, deviceId, listenPort, listenHost? }]`，为对端开的本地回环端口 |
-| `listenHost` | ❌ | 全局默认监听地址，默认 `127.0.0.1`，仅允许回环地址 |
+| `listenHost` | ❌ | 本地监听地址，默认 `127.0.0.1`（仅允许回环地址） |
 | `allowNonLoopbackListen` | ❌ | 设为 `true` 才允许非回环 `listenHost`（不建议） |
 
-修改选项会重启 Magpie 插件宿主；旧连接被中继以 `4001 replaced` 关闭后不再重连。
+修改选项会重启 Magpie 插件宿主；同组内同一 `deviceId` 的新连接接管旧连接（旧连接收到 `4001` 后不再重连）。
 
 ## 说明
 
 - 请求体上限 64 MiB，超过返回 `413`；响应流式分片返回（SSE 可用）。
-- 对端离线时本地端口返回 `502`，JSON 里带 `error.code`（`peer_offline` / `relay_disconnected` / `forbidden` / `local_gateway_unreachable` 等）。
+- 对端离线时本地端口返回 `502`，JSON 里带 `error.code`（`peer_offline` / `relay_disconnected` / `ambiguous_peer` / `local_gateway_unreachable` 等）；多设备在线时根路径返回 `400 ambiguous_peer` 并列出在线设备。
 - 被调用方必须开启 `magpie lan tunnels on`（或 `magpie lan on`）：插件转发到本机网关时带有 `Via` / `X-Forwarded-For`，Magpie 会要求有效网关 key；未开启时 Magpie 返回 `403` 并说明原因。
-- 完整架构、部署、安全说明见上一级目录的 `README.md`。
+- 分组名是唯一的加入凭据（无密码），请使用不容易被猜到的名称；真正的 API 鉴权仍由 Magpie 网关 key 负责。
+- 完整架构、零配置中继部署、安全说明见上一级目录的 `README.md`。

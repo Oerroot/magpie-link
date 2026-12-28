@@ -1,13 +1,12 @@
-# /etc/systemd/system/magpie-link-relay.service
-# 使用前请按实际路径修改 bun 与 server.mjs 的位置，并准备好 /etc/magpie-link/config.json（权限 600）
+// 需要时可通过环境变量覆盖监听地址/证书（均有默认值，中继本身不需要任何设备配置）
+// host 默认 127.0.0.1、port 默认 8787，配合 Caddy/Nginx 的 HTTPS 反向代理使用
 [Unit]
-Description=Magpie Link Relay (WebSocket relay for Magpie gateways)
+Description=Magpie Link Relay (zero-config WebSocket relay for Magpie gateways)
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 Type=simple
-Environment=RELAY_CONFIG=/etc/magpie-link/config.json
 ExecStart=/root/.bun/bin/bun /opt/magpie-link/relay/server.mjs
 Restart=always
 RestartSec=2
