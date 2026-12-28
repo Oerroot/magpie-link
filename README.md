@@ -197,9 +197,10 @@ curl https://relay.example.com/healthz
 仓库根目录就是插件包（`package.json` 的 `main` 指向 `./index.mjs`），可以直接从 GitHub 安装：
 
 ```sh
-magpie plugin add github:blankPen/magpie-link
-# 私有仓库需要本机 Git 凭据可访问；也可用：
-# magpie plugin add git+ssh://git@github.com/blankPen/magpie-link.git
+# 当前仓库是私有的：用 git+ssh 安装（本机需有 blankPen 的 SSH key，已实测可用）
+magpie plugin add git+ssh://git@github.com/blankPen/magpie-link.git
+# 仓库设为 public 后，可以直接用 github: 短写（私有仓库走匿名 tarball 会 404）
+# magpie plugin add github:blankPen/magpie-link
 ```
 
 或者本地 clone 后在仓库根目录安装（原地加载）：

@@ -10,9 +10,11 @@
 仓库根目录就是插件包（`package.json` 的 `main` 指向 `./index.mjs`），三种方式都可以：
 
 ```sh
-# 1) 直接从 GitHub 仓库安装（私有仓库需要本机 Git 凭据可访问）
-magpie plugin add github:blankPen/magpie-link
-#    也可以：magpie plugin add git+ssh://git@github.com/blankPen/magpie-link.git
+# 1) 直接从 GitHub 仓库安装
+#    当前仓库是私有的：用 git+ssh（本机需有 blankPen 的 SSH key，已实测可用）
+magpie plugin add git+ssh://git@github.com/blankPen/magpie-link.git
+#    仓库设为 public 后可直接用 github: 短写（Magpie/GitHub 的 github: 安装走匿名 GitHub tarball，私有仓库会 404）
+# magpie plugin add github:blankPen/magpie-link
 
 # 2) 本地 clone 后在仓库根目录安装（原地加载）
 git clone git@github.com:blankPen/magpie-link.git
