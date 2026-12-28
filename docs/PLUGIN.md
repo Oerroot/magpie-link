@@ -48,6 +48,8 @@ magpie plugin options magpie-link '{
 - `listenPort` 不填默认 `3426`；
 - `localGatewayUrl` 不填默认按 `MAGPIE_ADDR` 推导，否则 `http://127.0.0.1:3425`。
 
+只有公网 IP、没有域名时：中继用 `RELAY_HOST=0.0.0.0 RELAY_PORT=8787 bun relay/server.mjs` 启动，云安全组/防火墙放行 TCP 8787，两端 `relayUrl` 填 `"你的公网IP:8787"` 即可（明文 `ws://`，正式使用建议配 IP 证书改用 `wss://`，详见 README）。
+
 被调用方（比如公司电脑）还需要：
 
 ```sh
@@ -76,7 +78,7 @@ curl -s http://127.0.0.1:3426/__magpie_link/status
 
 | 字段 | 必填 | 说明 |
 | --- | --- | --- |
-| `relayUrl` | ✅ | 中继地址 `wss://…/ws`；`https://`/`http://` 自动转换为 `wss://`/`ws://`，主机名后无路径时补 `/ws` |
+| `relayUrl` | ✅ | 中继地址 `wss://…/ws`；纯 IP 端口可直接写 `1.2.3.4:8787`（按 `ws://1.2.3.4:8787/ws` 处理）；`https://`/`http://` 自动转换为 `wss://`/`ws://`，主机名后无路径时补 `/ws` |
 | `group` | ✅ | 配对分组名（1–64 个字符）；两端相同即同组，相当于房间口令，请勿使用易猜名称 |
 | `deviceId` | ❌ | 本机设备 ID（字母、数字、`.`、`_`、`-`，1–64 位，不能是 `v1`/`v1beta`/`api`/`mcp`/`healthz`/`responses`/`codex`/`oauth`）；不填自动生成并持久化 |
 | `listenPort` | ❌ | 本地回环监听端口，默认 `3426`；不能与本机 Magpie 网关端口相同 |

@@ -158,10 +158,44 @@ bun /opt/magpie-link/relay/server.mjs
 
 不提供证书时中继默认只监听 `127.0.0.1:8787`（明文 ws），适合本机测试或放在 Caddy/Nginx 后面；**公网切勿明文暴露**。
 
+### 只有公网 IP、没有域名？
+
+完全可以，直接用 `IP + 端口`：
+
+1. 在腾讯云服务器上让中继监听公网网卡（默认只监听 `127.0.0.1`）：
+
+   ```sh
+   RELAY_HOST=0.0.0.0 RELAY_PORT=8787 bun /opt/magpie-link/relay/server.mjs
+   # [relay] Magpie Link 中继已启动：ws://0.0.0.0:8787/ws
+   ```
+
+2. 在腾讯云控制台放行入站端口：
+   - 轻量应用服务器：**防火墙 → 添加规则 → TCP 8787，来源 0.0.0.0/0**；
+   - 云服务器 CVM：**安全组 → 入站规则 → 允许 TCP 8787**；
+   - 如果系统里开了 `ufw` / `firewalld`，同样放行 `8787/tcp`。
+3. 验证：`curl http://你的公网IP:8787/healthz`，应返回 `{"ok":true,...}`。
+4. 两端插件填（`IP:端口` 会按 `ws://` 处理，不用写协议）：
+
+   ```sh
+   magpie plugin options magpie-link '{
+     "relayUrl": "你的公网IP:8787",
+     "group": "my-private-group"
+   }'
+   ```
+
+   也可以写完整形式 `ws://你的公网IP:8787/ws`。
+
+> ⚠️ 没有域名时默认是**明文 `ws://`**：分组名、网关 key、请求/响应内容在公网上不加密，只适合先跑通或可信网络；正式使用建议二选一：
+> - 给这个公网 IP 申请 **IP 证书**（普通域名证书不能直接用于 IP），然后按下面的“方式 B”配置 `RELAY_TLS_CERT` / `RELAY_TLS_KEY`，插件填 `wss://你的公网IP:端口/ws`；
+> - 以后有域名了再换成 Caddy 自动 HTTPS（`wss://relay.你的域名/ws`）。
+>
+> 另外：国内地域的 80/443 端口通常需要域名备案，纯 IP 建议用 `8787` 这类高位端口（注意公司/家庭网络是否限制非 443 出站端口；若只能用 443，就必须配 TLS）。
+
 ### 验证中继
 
 ```sh
 curl https://relay.example.com/healthz
+# 纯 IP 明文部署：curl http://你的公网IP:8787/healthz
 # {"ok":true,"service":"magpie-link-relay","groups":0,"online":0}
 ```
 
@@ -284,7 +318,7 @@ magpie models | grep company/    # 应能看到 company/... 的模型
 
 | 字段 | 必填 | 说明 |
 | --- | --- | --- |
-| `relayUrl` | ✅ | 中继地址，如 `wss://relay.example.com/ws`；`https://` / `http://` 会自动转 `wss://` / `ws://`，裸域名默认补 `/ws` |
+| `relayUrl` | ✅ | 中继地址，如 `wss://relay.example.com/ws`；也支持纯 IP 端口写法 `1.2.3.4:8787`（按 `ws://1.2.3.4:8787/ws` 处理）；`https://` / `http://` 会自动转 `wss://` / `ws://`，裸地址默认补 `/ws` |
 | `group` | ✅ | 配对分组名（1–64 个字符）；两端写一样的就进入同一组，等价于“房间口令”，请勿外泄 |
 | `deviceId` | ❌ | 本机设备 ID（字母、数字、`.`、`_`、`-`，1–64 位，不能是 `v1`/`mcp` 等保留名）；不填自动生成并持久化 |
 | `listenPort` | ❌ | 本机回环监听端口，默认 `3426`；不能与本机 Magpie 网关端口相同 |

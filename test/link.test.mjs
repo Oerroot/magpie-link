@@ -195,6 +195,10 @@ test("normalizeRelayUrl: http(s) 自动转 ws(s)，裸路径补 /ws", () => {
   expect(normalizeRelayUrl("https://relay.example.com")).toBe("wss://relay.example.com/ws");
   expect(normalizeRelayUrl("http://1.2.3.4:8787/")).toBe("ws://1.2.3.4:8787/ws");
   expect(normalizeRelayUrl("wss://relay.example.com/custom")).toBe("wss://relay.example.com/custom");
+  // 只有公网 IP + 端口时可以直接写 IP:端口（省略协议按 ws:// 处理）
+  expect(normalizeRelayUrl("1.2.3.4:8787")).toBe("ws://1.2.3.4:8787/ws");
+  expect(normalizeRelayUrl("1.2.3.4:8787/ws")).toBe("ws://1.2.3.4:8787/ws");
+  expect(normalizeRelayUrl("http://1.2.3.4:8787")).toBe("ws://1.2.3.4:8787/ws");
   expect(() => normalizeRelayUrl("ftp://x")).toThrow();
   expect(() => normalizeRelayUrl("not a url")).toThrow();
 });
