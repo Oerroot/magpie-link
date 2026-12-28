@@ -7,14 +7,28 @@
 
 ## 安装
 
+仓库根目录就是插件包（`package.json` 的 `main` 指向 `./index.mjs`），三种方式都可以：
+
 ```sh
-# 在 magpie-link 仓库目录内
-magpie plugin add "$PWD/plugin"
+# 1) 直接从 GitHub 仓库安装（私有仓库需要本机 Git 凭据可访问）
+magpie plugin add github:blankPen/magpie-link
+#    也可以：magpie plugin add git+ssh://git@github.com/blankPen/magpie-link.git
+
+# 2) 本地 clone 后在仓库根目录安装（原地加载）
+git clone git@github.com:blankPen/magpie-link.git
+cd magpie-link
+magpie plugin add "$PWD"
+
+# 3) 发布到 npm 后
+magpie plugin add magpie-link
 ```
 
 ## 配置
 
-用 `magpie plugin options` 写入 JSON。**本地目录安装时，插件名要写安装时用的目录路径**（`magpie plugin options magpie-link ...` 会提示找不到插件）；发布为 npm 包 / git 源后可用包名 `magpie-link`。
+用 `magpie plugin options` 写入 JSON：
+
+- 通过 `github:` / `git+ssh://` / npm 安装时，用包名 `magpie-link`；
+- 以本地目录安装时，插件名要写**安装时用的目录路径**（`magpie plugin options magpie-link ...` 会提示找不到插件）。
 
 被调用方（比如公司电脑，只暴露本机网关）：
 
@@ -22,7 +36,7 @@ magpie plugin add "$PWD/plugin"
 magpie lan tunnels on
 magpie gateway-key add home-laptop          # 记下 sk-magpie-key-…
 
-magpie plugin options "$PWD/plugin" '{
+magpie plugin options magpie-link '{
   "relayUrl": "wss://relay.example.com/ws",
   "deviceId": "company",
   "token": "<company 的 token>",
@@ -34,7 +48,7 @@ magpie plugin options "$PWD/plugin" '{
 调用方（比如家里电脑，把 company 映射到本机 3426）：
 
 ```sh
-magpie plugin options "$PWD/plugin" '{
+magpie plugin options magpie-link '{
   "relayUrl": "wss://relay.example.com/ws",
   "deviceId": "home",
   "token": "<home 的 token>",

@@ -93,16 +93,15 @@
 ```
 magpie-link/
 ├── README.md                     # 本文件（调研结论、部署与使用）
+├── package.json                  # Magpie 插件清单（仓库根目录即插件包，main 指向 ./index.mjs）
+├── index.mjs                     # 插件入口（Bun 宿主调用 server(input, options)）
+├── lib/link.mjs                  # 隧道客户端核心（WS 多路复用、分片流式、回环监听、取消传播）
+├── docs/PLUGIN.md                # 插件安装与配置说明
 ├── relay/
 │   ├── server.mjs                # 公网中继（单文件 Bun，仅 WebSocket + /healthz）
 │   ├── config.example.json       # 中继配置示例（设备 token + allow 白名单）
 │   ├── Caddyfile.example         # Caddy HTTPS/WSS 反向代理示例（推荐）
 │   └── magpie-link-relay.service # systemd 单元示例
-├── plugin/
-│   ├── package.json              # Magpie 插件清单（main + magpie 元信息/示例 options）
-│   ├── index.mjs                 # 插件入口（Bun 宿主调用 server(input, options)）
-│   ├── lib/link.mjs              # 隧道客户端核心（WS 多路复用、分片流式、回环监听、取消传播）
-│   └── README.md                 # 插件配置说明
 └── test/
     └── link.test.mjs             # 端到端测试（假 Magpie 网关 + 真中继 + 真插件核心）
 ```
@@ -195,14 +194,25 @@ curl https://relay.example.com/healthz
 
 ### 1. 安装插件（两台都做）
 
+仓库根目录就是插件包（`package.json` 的 `main` 指向 `./index.mjs`），可以直接从 GitHub 安装：
+
 ```sh
-cd /path/to/magpie-link
-magpie plugin add "$PWD/plugin"          # 本地目录安装，原地加载
+magpie plugin add github:blankPen/magpie-link
+# 私有仓库需要本机 Git 凭据可访问；也可用：
+# magpie plugin add git+ssh://git@github.com/blankPen/magpie-link.git
 ```
 
-（如果将来发布到 npm / GitHub topic `magpie-plugin`，可以 `magpie plugin add magpie-link`；下文的 `plugin options` 对应换成包名 `magpie-link`。）
+或者本地 clone 后在仓库根目录安装（原地加载）：
 
-> 注意：以本地目录安装时，`magpie plugin options` 的 `<name>` 要写**同一个目录路径**（实测 `magpie plugin options magpie-link …` 会提示找不到插件，而 `magpie plugin options "$PWD/plugin" …` 生效）。
+```sh
+git clone git@github.com:blankPen/magpie-link.git
+cd magpie-link
+magpie plugin add "$PWD"
+```
+
+> 注意：
+> - 通过 `github:` / `git+ssh://` / npm 安装时，下文命令里的插件名直接用 `magpie-link`（如 `magpie plugin options magpie-link '<JSON>'`）。
+> - 以**本地目录**安装时，`magpie plugin options` 的 `<name>` 要写**同一个目录路径**（实测 `magpie plugin options magpie-link …` 会提示找不到插件，而 `magpie plugin options "$PWD" …` 生效）。
 
 ### 2. 公司电脑 B（被调用方：暴露自己的网关）
 
@@ -215,7 +225,7 @@ magpie gateway-key add home-laptop
 
 # 3) 配置插件：deviceId=company，token 用 VPS 上为 company 生成的 token
 #    如果 B 只需要被 A 调用，peers 留空数组即可
-magpie plugin options "$PWD/plugin" '{
+magpie plugin options magpie-link '{
   "relayUrl": "wss://relay.example.com/ws",
   "deviceId": "company",
   "token": "company 的 token",
@@ -238,7 +248,7 @@ magpie plugin options "$PWD/plugin" '{
 
 ```sh
 # 配插件：deviceId=home，把 company 的网关映射到本机回环 3426 端口
-magpie plugin options "$PWD/plugin" '{
+magpie plugin options magpie-link '{
   "relayUrl": "wss://relay.example.com/ws",
   "deviceId": "home",
   "token": "home 的 token",
@@ -354,7 +364,7 @@ bun test test/link.test.mjs
 
 ### 真实 Magpie 冒烟
 
-- 在**隔离配置目录**（`XDG_CONFIG_HOME=/tmp/ml-sandbox HOME=/tmp/ml-sandbox-home`）里用 `magpie plugin add ./plugin` 安装，确认插件被真实插件宿主加载，日志输出已监听本地端口 / 已连接中继；未改动本机现有 Magpie 配置。
+- 在**隔离配置目录**（`XDG_CONFIG_HOME=/tmp/ml-sandbox HOME=/tmp/ml-sandbox-home`）里用 `magpie plugin add .` 安装，确认插件被真实插件宿主加载，日志输出已监听本地端口 / 已连接中继；未改动本机现有 Magpie 配置。
 - 用真实本机 Magpie 网关（v0.1.7909，`127.0.0.1:3425`）做只读冒烟：
   - 直连 `/v1/models` → `200`（列出模型）；
   - 经插件隧道 `/v1/models` 无 key → `401 "no API key was sent…"`；

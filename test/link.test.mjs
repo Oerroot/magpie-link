@@ -6,7 +6,7 @@
 import { test, expect, afterAll } from "bun:test";
 import net from "node:net";
 import { startRelay } from "../relay/server.mjs";
-import { startLink, normalizeRelayUrl, normalizeConfig } from "../plugin/lib/link.mjs";
+import { startLink, normalizeRelayUrl, normalizeConfig } from "../lib/link.mjs";
 
 const logs = [];
 const log = (...a) => logs.push(a.join(" "));
