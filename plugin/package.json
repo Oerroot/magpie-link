@@ -1,0 +1,44 @@
+{
+  "name": "magpie-link",
+  "version": "0.1.0",
+  "description": "Magpie Link：通过自己的公网中继，让多台电脑上的 Magpie 网关互相可达（自建反向 WebSocket 隧道，不依赖 Tailscale / ngrok / frp）",
+  "type": "module",
+  "main": "./index.mjs",
+  "files": [
+    "index.mjs",
+    "lib",
+    "README.md"
+  ],
+  "keywords": [
+    "magpie",
+    "magpie-plugin",
+    "relay",
+    "tunnel",
+    "remote-magpie",
+    "nat"
+  ],
+  "license": "MIT",
+  "engines": {
+    "magpie": ">=0.1.7000"
+  },
+  "magpie": {
+    "name": "Magpie Link",
+    "summary": {
+      "zh": "通过自建公网中继，把多台电脑的 Magpie 网关互相打通：本机对外暴露自己的网关，同时把对端设备的网关映射到本机回环端口，配合内置 Remote magpie 使用。",
+      "en": "Reach Magpie gateways on your other computers through your own relay: expose this computer's gateway and map peers' gateways onto loopback ports for the built-in Remote magpie provider."
+    },
+    "options": {
+      "relayUrl": "wss://relay.example.com/ws",
+      "deviceId": "home",
+      "token": "replace-with-your-device-token",
+      "localGatewayUrl": "http://127.0.0.1:3425",
+      "peers": [
+        {
+          "name": "company",
+          "deviceId": "company",
+          "listenPort": 3426
+        }
+      ]
+    }
+  }
+}

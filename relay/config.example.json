@@ -1,0 +1,12 @@
+{
+  "host": "127.0.0.1",
+  "port": 8787,
+  "devices": {
+    "home": "replace-with-openssl-rand-hex-24",
+    "company": "replace-with-another-openssl-rand-hex-24"
+  },
+  "allow": [
+    ["home", "company"],
+    ["company", "home"]
+  ]
+}
