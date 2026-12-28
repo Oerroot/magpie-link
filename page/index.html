@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Magpie Link</title>
+<!-- 落地页：把 Magpie 窗口里的框架导航到插件自己的本机页面服务（默认 127.0.0.1:3427）。
+     magpie web 下优先用 bridge 给出的 magpie.service（由 magpie 服务器反代），
+     桌面窗口没有 service，回退到本机回环地址。-->
+<meta id="go" http-equiv="refresh" content="8;url=http://127.0.0.1:3427/">
+<style>
+  :root { color-scheme: light dark; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    display: grid;
+    place-items: center;
+    font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    background: Canvas;
+    color: CanvasText;
+  }
+  .box { text-align: center; color: GrayText; padding: 24px; }
+  .box b { display: block; color: CanvasText; font-size: 15px; letter-spacing: -0.01em; margin-bottom: 12px; }
+  .bar { width: 180px; height: 3px; border-radius: 2px; background: rgba(128, 128, 128, 0.22); overflow: hidden; margin: 0 auto 10px; }
+  .bar i { display: block; height: 100%; width: 40%; border-radius: 2px; background: AccentColor; animation: slide 1.2s ease-in-out infinite; }
+  .box span { display: block; font-size: 12px; min-height: 1.6em; }
+  @keyframes slide {
+    0% { transform: translateX(-110%); }
+    100% { transform: translateX(260%); }
+  }
+  @media (prefers-reduced-motion: reduce) { .bar i { animation: none; width: 100%; } }
+</style>
+</head>
+<body>
+  <div class="box">
+    <b>Magpie Link</b>
+    <div class="bar"><i></i></div>
+    <span id="msg">正在打开设备互连面板…</span>
+  </div>
+  <script src="_magpie/bridge.js"></script>
+  <script src="boot.js"></script>
+</body>
+</html>

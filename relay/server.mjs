@@ -9,12 +9,17 @@
 //
 // 安全提示：分组名等价于「房间口令」，知道中继地址和分组名的人都能加入同一组；
 // 真正的 API 鉴权仍由被访问设备的 Magpie 网关密钥负责（插件转发时会强制走 tunnels 校验）。
+// 协议 3（可选扩展）：客户端在 hello / key 消息里可携带本机专用的网关密钥 gatewayKey，
+// 中继只把它转发给同组其他在线设备，用于「一键绑定 Remote magpie provider」；
+// 旧版中继会忽略该字段，旧版客户端也会忽略 presence/welcome 里的 keys 字段。
 // 生产环境请务必通过 TLS（wss://）提供服务（直接配置证书，或放在 Caddy / Nginx 之后）。
 
 import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 
 const DEVICE_RE = /^[A-Za-z0-9._-]{1,64}$/;
+/** 客户端上报的专用网关密钥：8–256 个可见 ASCII 字符。 */
+const GATEWAY_KEY_RE = /^[\x21-\x7e]{8,256}$/;
 const GROUP_MAX = 64;
 const HELLO_TIMEOUT_MS = 5_000;
 const IDLE_TIMEOUT_MS = 75_000;
@@ -84,12 +89,28 @@ export function startRelay(config) {
     return n;
   }
 
+  /** 同组在线对端（不含 exclude）已上报的专用网关密钥映射。 */
+  function onlineKeys(group, exclude) {
+    const room = groups.get(group);
+    const keys = {};
+    if (!room) return keys;
+    for (const [id, sock] of room) {
+      if (id === exclude || !sock.data.authed || sock.data.cleaned) continue;
+      if (sock.data.gatewayKey) keys[id] = sock.data.gatewayKey;
+    }
+    return keys;
+  }
+
+  function cleanGatewayKey(value) {
+    return typeof value === "string" && GATEWAY_KEY_RE.test(value) ? value : "";
+  }
+
   function broadcastPresence(group) {
     const room = groups.get(group);
     if (!room) return;
     for (const [id, sock] of room) {
       if (!sock.data.authed || sock.data.cleaned) continue;
-      send(sock, { type: "presence", online: onlineList(group, id) });
+      send(sock, { type: "presence", online: onlineList(group, id), keys: onlineKeys(group, id) });
     }
   }
 
@@ -183,9 +204,10 @@ export function startRelay(config) {
     ws.data.authed = true;
     ws.data.group = group;
     ws.data.device = device;
+    ws.data.gatewayKey = cleanGatewayKey(msg.gatewayKey);
     ws.data.lastSeen = Date.now();
     room.set(device, ws);
-    send(ws, { type: "welcome", group, device, online: onlineList(group, device) });
+    send(ws, { type: "welcome", group, device, online: onlineList(group, device), keys: onlineKeys(group, device) });
     broadcastPresence(group);
     console.log(`[relay] 设备加入分组 "${group}": ${device}（该组在线 ${room.size} 台）`);
   }
@@ -200,6 +222,15 @@ export function startRelay(config) {
       }
       case "pong":
         return;
+      case "key": {
+        // 设备上报/更新自己的专用网关密钥（例如插件启动后才在 Magpie 里注册好）
+        const next = cleanGatewayKey(msg.gatewayKey);
+        if (next !== ws.data.gatewayKey) {
+          ws.data.gatewayKey = next;
+          broadcastPresence(group);
+        }
+        return;
+      }
       case "req": {
         if (typeof msg.id !== "string" || !msg.id || msg.id.length > 200) return;
         const to = typeof msg.to === "string" ? msg.to : "";
@@ -325,6 +356,7 @@ export function startRelay(config) {
           authed: false,
           group: "",
           device: "",
+          gatewayKey: "",
           cleaned: false,
           lastSeen: Date.now(),
           helloTimer: setTimeout(() => {
