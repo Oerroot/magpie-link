@@ -38,6 +38,9 @@
     <main>
       <h1 class="sr">设备互联</h1>
       <div id="message" role="status" hidden></div>
+      <button type="button" id="reconnect" class="primary" hidden>
+        插件已重启，点此重新加载页面
+      </button>
       <p id="loading">正在读取设备状态…</p>
       <div id="setup" hidden>
         <div class="heading">
@@ -74,7 +77,9 @@
             </div>
           </section>
           <div class="footer">
-            <button class="primary">连接公司电脑</button>
+            <button type="button" id="connect" class="primary">
+              连接公司电脑
+            </button>
           </div>
         </form>
         <form id="create" hidden autocomplete="off">
@@ -111,7 +116,9 @@
           <div id="initialRules"></div>
           <div class="footer">
             <p>将启用本机隧道请求并创建专用网关密钥。邀请在 24 小时内有效。</p>
-            <button class="primary">生成一次性邀请</button>
+            <button type="button" id="generate" class="primary">
+              生成一次性邀请
+            </button>
           </div>
         </form>
       </div>
@@ -152,7 +159,9 @@
           <div class="footer" id="changes" hidden>
             <p>保存后会重新连接。</p>
             <button type="button" id="undo">取消</button
-            ><button class="primary">保存共享设置</button>
+            ><button type="button" id="savePolicy" class="primary">
+              保存共享设置
+            </button>
           </div>
         </form>
         <section id="remote" hidden>
@@ -225,17 +234,10 @@
             aria-label="搜索模型或路由组"
           />
           <div id="list"></div>
-          <label for="manual">其他模型或规则</label>
-          <input
-            id="manual"
-            placeholder="用逗号分隔，例如 codex/*, group/work"
-            spellcheck="false"
-            autocomplete="off"
-          />
         </fieldset>
         <div class="footer">
           <p id="summary"></p>
-          <button id="apply" class="primary">确定</button>
+          <button type="button" id="apply" class="primary">确定</button>
         </div>
       </form>
     </dialog>
@@ -256,19 +258,17 @@
       ></textarea>
       <div class="footer">
         <p id="copyState" role="status"></p>
-        <button id="download">保存为文件</button
+        <button id="download">保存到下载目录</button
         ><button class="primary" id="copy">复制邀请</button>
       </div>
     </dialog>
     <dialog id="confirm" aria-labelledby="question">
-      <form method="dialog">
-        <h2 id="question"></h2>
-        <p id="effect"></p>
-        <div class="footer">
-          <button value="cancel" autofocus>取消</button
-          ><button value="ok" id="confirmReset" class="danger"></button>
-        </div>
-      </form>
+      <h2 id="question"></h2>
+      <p id="effect"></p>
+      <div class="footer">
+        <button type="button" id="cancelReset" autofocus>取消</button>
+        <button type="button" id="confirmReset" class="danger"></button>
+      </div>
     </dialog>
   </body>
 </html>

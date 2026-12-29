@@ -72,8 +72,7 @@ p,
 .count,
 #remoteCount,
 :where(#phase, #connection),
-#summary,
-.type {
+#summary {
   font-size: 12px;
   color: var(--muted);
 }
@@ -187,8 +186,7 @@ textarea {
   caret-color: var(--accent);
 }
 textarea,
-input[type="search"],
-#manual {
+input[type="search"] {
   width: 100%;
 }
 textarea {
@@ -369,10 +367,6 @@ h3 + p {
   flex-wrap: wrap;
   min-width: 0;
 }
-.model .type {
-  margin-left: auto;
-  white-space: nowrap;
-}
 .stack {
   display: grid;
   gap: 7px;
@@ -461,8 +455,15 @@ dialog .footer p {
 #code {
   margin-top: 14px;
 }
+#copyState {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
 #confirm {
   width: min(365px, 94vw);
+}
+#catalog {
+  width: min(550px, 94vw);
 }
 #selection > .row {
   padding-inline: 0;
@@ -473,20 +474,45 @@ fieldset {
   padding: 0;
 }
 #list {
-  max-height: min(310px, 37vh);
+  max-height: min(460px, max(140px, 90vh - 215px));
   overflow: auto;
   margin: 8px 0 13px;
 }
 #list .model {
   padding: 6px 8px;
+  min-height: 36px;
   border: 0;
   border-radius: 6px;
 }
 #list .model:hover {
   background: var(--subtle);
 }
-#manual {
+#list .model:has(:checked) {
+  background: color-mix(in srgb, var(--accent) 8%, var(--panel));
+}
+#list .model + .model {
+  margin-top: 2px;
+}
+#list h3,
+.models h3,
+#remoteModels h3 {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 7px 14px;
+  background: var(--subtle);
+}
+#list h3 {
+  position: sticky;
+  top: 0;
+  background: var(--panel);
+  padding: 10px 8px 6px;
+}
+#list section + section {
   margin-top: 6px;
+  border-top: 1px solid var(--line);
+}
+#list .model code {
+  color: var(--ink);
 }
 @media (max-width: 560px) {
   .row,

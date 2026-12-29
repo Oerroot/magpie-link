@@ -34,7 +34,7 @@ type catalogModel struct {
 	DisplayName string `json:"display_name,omitempty"`
 }
 
-func (d *device) catalog(details bool) (any, error) {
+func (d *device) catalog() ([]catalogModel, error) {
 	s := d.snapshot()
 	endpoint, key := d.gateway, os.Getenv("MAGPIE_LOCAL_KEY")
 	if s.Role == home {
@@ -57,6 +57,13 @@ func (d *device) catalog(details bool) (any, error) {
 	if res.StatusCode != 200 || json.NewDecoder(io.LimitReader(res.Body, 8<<20)).Decode(&data) != nil {
 		return nil, errors.New("读取模型失败，请检查网关权限")
 	}
+	if s.Role != home {
+		picks, err := d.providerModels()
+		if err != nil {
+			return nil, err
+		}
+		data.Data = append(data.Data, picks...)
+	}
 	ids := []string{}
 	models := make(map[string]catalogModel)
 	for _, entry := range data.Data {
@@ -68,12 +75,17 @@ func (d *device) catalog(details bool) (any, error) {
 		}
 	}
 	slices.Sort(ids)
-	if !details {
-		return ids, nil
-	}
 	items := make([]catalogModel, 0, len(ids))
 	for _, id := range ids {
 		items = append(items, models[id])
 	}
 	return items, nil
+}
+
+func modelIDs(items []catalogModel) []string {
+	ids := make([]string, len(items))
+	for i, item := range items {
+		ids[i] = item.ID
+	}
+	return ids
 }

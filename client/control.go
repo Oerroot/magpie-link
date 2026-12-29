@@ -13,21 +13,23 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 )
 
 type command struct {
-	Action  string
-	Relay   string
-	Token   string
-	Invite  string
-	Daily   int64
-	Models  []string
-	Quotas  bool
-	Awake   bool
-	Details bool
+	Action   string
+	Relay    string
+	Token    string
+	Invite   string
+	Daily    int64
+	Models   []string
+	ShareAll bool
+	Quotas   bool
+	Awake    bool
+	Details  bool
 }
 
 func magpie(input string, args ...string) (string, error) {
@@ -49,18 +51,26 @@ func magpie(input string, args ...string) (string, error) {
 var modelID = regexp.MustCompile("^[[:alnum:]_][[:alnum:]._@:/+*~-]{0,199}$")
 
 func (c command) validate() error {
+	if (len(c.Models) == 0) != c.ShareAll {
+		return errors.New("请选择共享项目，或明确开启共享全部模型")
+	}
 	if c.Daily < 0 || c.Daily > 1e12 || len(c.Models) > 500 {
 		return errors.New("请检查每日限额和模型数量")
 	}
+	length := 0
 	for _, id := range c.Models {
+		length += len(id) + 1
 		if !modelID.MatchString(id) || id == "none" || id == "all" {
-			return errors.New("请使用供应商/模型 ID，例如 codex/*")
+			return errors.New("模型标识无效，请重新选择")
 		}
+	}
+	if length > 30000 {
+		return errors.New("所选模型名称总长度超出 Windows 限制，请减少选择")
 	}
 	return nil
 }
 
-func (d *device) policy(s state) error {
+func policyCommands(s state) [][]string {
 	models := s.Models
 	if len(models) == 0 {
 		models = []string{"all"}
@@ -73,12 +83,23 @@ func (d *device) policy(s state) error {
 	if s.Quotas {
 		q = "on"
 	}
-	for _, args := range [][]string{
+	return [][]string{
 		{"mcp", s.KeyID, "none"},
 		append([]string{"models", s.KeyID}, models...),
 		append([]string{"limit", s.KeyID}, budget...),
 		{"quotas", s.KeyID, q},
-	} {
+	}
+}
+
+func (d *device) policy(s state, previous *state) error {
+	var before [][]string
+	if previous != nil && !previous.PolicyPending {
+		before = policyCommands(*previous)
+	}
+	for i, args := range policyCommands(s) {
+		if before != nil && slices.Equal(before[i], args) {
+			continue
+		}
 		if _, err := d.cli("", append([]string{"gateway-key"}, args...)...); err != nil {
 			return err
 		}
@@ -118,7 +139,7 @@ func (d *device) create(c command) (any, error) {
 	if s.KeyID == "" || err != nil {
 		return nil, fmt.Errorf("未能确认密钥，请在网关页移除 %s 后重试", name)
 	}
-	if err = d.policy(s); err == nil {
+	if err = d.policy(s, nil); err == nil {
 		_, err = d.cli("", "lan", "tunnels", "on")
 	}
 	if err == nil {
@@ -153,60 +174,91 @@ func (d *device) status() any {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	s := d.s
-	return map[string]any{"phase": d.phase, "role": s.Role, "paired": len(s.Peer) > 0 && s.Secret == "", "paused": s.Paused, "expires": s.Expires, "relay": s.Relay, "provider": s.Provider, "bound": s.Bound, "models": s.Models, "daily": s.Daily, "quotas": s.Quotas, "awake": s.Awake, "latency": d.latency, "active": d.busy, "notice": d.notice}
+	return map[string]any{"phase": d.phase, "role": s.Role, "paired": len(s.Peer) > 0 && s.Secret == "", "paused": s.Paused, "expires": s.Expires, "relay": s.Relay, "provider": s.Provider, "bound": s.Bound, "models": s.Models, "daily": s.Daily, "quotas": s.Quotas, "awake": s.Awake, "latency": d.latency, "active": d.busy, "notice": d.notice, "catalogRevision": d.catalogRevision}
 }
 
-func (d *device) owns(s state) (bool, error) {
-	b, err := os.ReadFile(filepath.Join(filepath.Dir(filepath.Dir(filepath.Dir(d.path))), "providers.json"))
+func (d *device) ownedProvider(s state) (bool, []string, error) {
+	b, err := os.ReadFile(d.providersPath())
 	if os.IsNotExist(err) {
-		return false, nil
+		return false, nil, nil
 	}
 	var saved struct {
-		Providers []struct{ ID, Key, Preset, Chat string }
+		Providers []struct {
+			ID, Key, Preset, Chat string
+			Models                []string
+		}
 	}
 	if err != nil || json.Unmarshal(b, &saved) != nil {
-		return false, errors.New("无法读取供应商列表")
+		return false, nil, errors.New("无法读取供应商列表")
 	}
 	for _, p := range saved.Providers {
 		if p.ID != s.Provider {
 			continue
 		}
 		if p.Preset != "remote-magpie" || !same(p.Key, s.Key) || p.Chat != d.api+"/v1" {
-			return false, errors.New("供应商配置已被修改，请在 Magpie 供应商页检查")
+			return false, nil, errors.New("供应商配置已被修改，请在 Magpie 供应商页检查")
 		}
-		return true, nil
+		return true, p.Models, nil
 	}
-	return false, nil
+	return false, nil, nil
 }
 
-func (d *device) bind() error {
-	s := d.snapshot()
-	if s.Role != home || s.Secret != "" || s.Paused {
+func (d *device) bind(force bool) error {
+	d.mu.Lock()
+	s, conn := d.s, d.remote
+	d.mu.Unlock()
+	if s.Role != home || s.Secret != "" || s.Paused || conn == nil {
 		return errors.New("设备尚未配对")
 	}
-	exists, err := d.owns(s)
+	exists, current, err := d.ownedProvider(s)
 	if err != nil {
 		return err
 	}
-	if exists {
-		_, err = d.cli("", "provider", "refresh", s.Provider)
-	} else {
-		_, err = d.cli(s.Key+"\n", "provider", "add", "remote-magpie", "-", "url="+d.api, "id="+s.Provider, "name=公司电脑")
-	}
+
+	items, err := d.catalog()
 	if err != nil {
 		return err
+	}
+	ids := modelIDs(items)
+	slices.Sort(current)
+	if force || !exists || !slices.Equal(ids, current) {
+		if exists {
+			_, err = d.cli("", "provider", "refresh", s.Provider)
+		} else {
+			_, err = d.cli(s.Key+"\n", "provider", "add", "remote-magpie", "-", "url="+d.api, "id="+s.Provider, "name=公司电脑")
+		}
+		if err != nil {
+			return err
+		}
+		if len(ids) == 0 {
+			ids = []string{"none"}
+		}
+		if _, err = d.cli("", append([]string{"provider", "models", s.Provider}, ids...)...); err != nil {
+			return errors.New("家庭端模型同步失败，请点「刷新模型」重试")
+		}
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	if d.remote != conn {
+		return errors.New("连接已中断，重连后将重新同步模型")
+	}
 	d.notice = ""
+	d.catalogRevision++
 	s = d.s
+	if s.Bound {
+		return nil
+	}
 	s.Bound = true
 	return d.commitLocked(s)
 }
 
 func (d *device) runCommand(c command) (any, error) {
 	if c.Action == "catalog" {
-		return d.catalog(c.Details)
+		items, err := d.catalog()
+		if c.Details || err != nil {
+			return items, err
+		}
+		return modelIDs(items), nil
 	}
 	if c.Action == "status" {
 		return d.status(), nil
@@ -232,13 +284,24 @@ func (d *device) runCommand(c command) (any, error) {
 	}
 	switch c.Action {
 	case "refresh":
-		return nil, d.bind()
+		return nil, d.bind(true)
+	case "export":
+		dir, err := downloadsFolder()
+		if err != nil {
+			return nil, errors.New("无法定位下载目录，请复制邀请")
+		}
+		return s.exportInvite(dir)
 	case "invitation":
 		if s.invite() == "" {
 			return nil, errors.New("邀请已失效")
 		}
 		return map[string]string{"invite": s.invite()}, nil
 	case "pause", "resume", "reset", "policy":
+		if c.Action == "resume" && s.PolicyPending {
+			if err := d.policy(s, nil); err != nil {
+				return nil, errors.New("未能恢复原共享设置，连接仍暂停，请检查网关密钥")
+			}
+		}
 		if c.Action == "policy" {
 			if s.Role != office {
 				return nil, errors.New("请在公司电脑设置权限")
@@ -249,7 +312,17 @@ func (d *device) runCommand(c command) (any, error) {
 		}
 		d.mu.Lock()
 		s = d.s
-		wasPaused := s.Paused
+		previous := s
+		if c.Action == "policy" && !s.PolicyPending && s.Awake == c.Awake && s.Quotas == c.Quotas && s.Daily == c.Daily && slices.Equal(s.Models, c.Models) {
+			d.mu.Unlock()
+			return nil, nil
+		}
+		if c.Action == "policy" {
+			s.PolicyPending = true
+		}
+		if c.Action == "resume" {
+			s.PolicyPending = false
+		}
 		s.Paused = c.Action != "resume"
 		err := d.commitLocked(s)
 		if err == nil {
@@ -261,16 +334,20 @@ func (d *device) runCommand(c command) (any, error) {
 			return nil, err
 		}
 		if c.Action == "policy" {
+			s.Paused, s.PolicyPending = previous.Paused, false
 			s.Awake = c.Awake
 			s.Daily, s.Quotas, s.Models = c.Daily, c.Quotas, c.Models
-			if err := d.policy(s); err != nil {
-				if rollback := d.policy(d.snapshot()); rollback != nil {
-					return nil, errors.New("规则更新失败，连接已暂停。请重新保存规则")
-				}
-				return nil, err
+			err = d.policy(s, &previous)
+			if err == nil {
+				err = d.replace(s)
 			}
-			s.Paused = wasPaused
-			return nil, d.replace(s)
+			if err == nil {
+				return nil, nil
+			}
+			if previous.PolicyPending || d.policy(previous, &s) != nil || d.replace(previous) != nil {
+				return nil, errors.New("共享设置更新未完成，连接已暂停。恢复连接时将重新应用原设置")
+			}
+			return nil, err
 		}
 		if s.Role == office {
 			if _, err = d.cli("", "gateway-key", "remove", s.KeyID); err != nil {
@@ -280,7 +357,7 @@ func (d *device) runCommand(c command) (any, error) {
 				}
 			}
 		} else {
-			exists, err := d.owns(s)
+			exists, _, err := d.ownedProvider(s)
 			if err != nil {
 				return nil, err
 			}
@@ -298,6 +375,7 @@ func (d *device) runCommand(c command) (any, error) {
 func (d *device) autoBind(ctx context.Context) {
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
+	var synced *http.ClientConn
 	for {
 		select {
 		case <-ctx.Done():
@@ -308,10 +386,11 @@ func (d *device) autoBind(ctx context.Context) {
 			continue
 		}
 		d.mu.Lock()
-		ready := d.remote != nil && !d.s.Bound && d.notice == ""
+		conn := d.remote
 		d.mu.Unlock()
-		if ready {
-			if err := d.bind(); err != nil {
+		if conn != nil && conn != synced {
+			synced = conn
+			if err := d.bind(false); err != nil {
 				d.mu.Lock()
 				d.notice = err.Error()
 				d.mu.Unlock()

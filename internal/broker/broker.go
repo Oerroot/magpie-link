@@ -1,8 +1,10 @@
 package broker
 
 import (
+	"bytes"
 	"context"
 	"crypto/subtle"
+	"io"
 	"net/http"
 	"regexp"
 	"sync"
@@ -12,20 +14,20 @@ import (
 )
 
 type Broker struct {
-	token string
-	mu    sync.Mutex
-	hosts map[string]*slot
-	slots chan struct{}
+	token    string
+	mu       sync.Mutex
+	hosts    map[string]*slot
+	capacity int
 }
 
 type slot struct {
-	host  *websocket.Conn
-	guest chan *websocket.Conn
-	done  chan struct{}
+	claimed bool
+	guest   chan *websocket.Conn
+	done    chan struct{}
 }
 
 func New(token string, capacity int) *Broker {
-	return &Broker{token: token, hosts: map[string]*slot{}, slots: make(chan struct{}, capacity)}
+	return &Broker{token: token, hosts: map[string]*slot{}, capacity: capacity / 2}
 }
 
 var idPattern = regexp.MustCompile("^[0-9a-f]{64}$")
@@ -49,61 +51,57 @@ func (b *Broker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(403)
 		return
 	}
-	select {
-	case b.slots <- struct{}{}:
-		defer func() { <-b.slots }()
-	default:
-		w.WriteHeader(503)
-		return
-	}
 	b.mu.Lock()
 	s := b.hosts[id]
 	if role == "home" {
-		if s == nil {
+		if s == nil || s.claimed {
 			b.mu.Unlock()
 			w.WriteHeader(404)
 			return
 		}
-		delete(b.hosts, id)
-	} else if s != nil {
+		s.claimed = true
 		b.mu.Unlock()
-		w.WriteHeader(409)
-		return
-	}
-	b.mu.Unlock()
-	conn, err := websocket.Accept(w, r, nil)
-	if err != nil {
-		if role == "home" {
-			s.host.CloseNow()
+		guest, err := websocket.Accept(w, r, nil)
+		if err != nil {
+			b.mu.Lock()
+			s.claimed = false
+			b.mu.Unlock()
+			return
 		}
-		return
-	}
-	defer conn.CloseNow()
-	conn.SetReadLimit(256 << 10)
-	if role == "home" {
+		defer guest.CloseNow()
+		guest.SetReadLimit(256 << 10)
 		select {
-		case s.guest <- conn:
+		case s.guest <- guest:
 			<-s.done
 		case <-s.done:
 		}
 		return
 	}
-	s = &slot{host: conn, guest: make(chan *websocket.Conn), done: make(chan struct{})}
-	defer close(s.done)
-	b.mu.Lock()
-	if b.hosts[id] != nil {
+	if s != nil {
 		b.mu.Unlock()
+		w.WriteHeader(409)
 		return
 	}
+	if len(b.hosts) >= b.capacity {
+		b.mu.Unlock()
+		w.WriteHeader(503)
+		return
+	}
+	s = &slot{guest: make(chan *websocket.Conn), done: make(chan struct{})}
 	b.hosts[id] = s
 	b.mu.Unlock()
 	defer func() {
 		b.mu.Lock()
-		if b.hosts[id] == s {
-			delete(b.hosts, id)
-		}
+		delete(b.hosts, id)
+		close(s.done)
 		b.mu.Unlock()
 	}()
+	conn, err := websocket.Accept(w, r, nil)
+	if err != nil {
+		return
+	}
+	defer conn.CloseNow()
+	conn.SetReadLimit(256 << 10)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go func() {
@@ -127,32 +125,39 @@ func (b *Broker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	ready := make(chan *websocket.Conn, 1)
 	go func() {
 		defer cancel()
-		typ, msg, err := conn.Read(ctx)
-		if err != nil || typ != websocket.MessageBinary {
+		kind, first, err := conn.Reader(ctx)
+		if err != nil || kind != websocket.MessageBinary {
 			return
 		}
 		select {
 		case target := <-ready:
-			if target.Write(ctx, typ, msg) == nil {
-				pipe(ctx, conn, target)
-			}
+			pipe(ctx, conn, target, first)
 		case <-ctx.Done():
 		}
 	}()
 	select {
 	case guest := <-s.guest:
 		ready <- guest
-		go func() { defer cancel(); pipe(ctx, guest, conn) }()
+		go func() { defer cancel(); pipe(ctx, guest, conn, nil) }()
 		<-ctx.Done()
 	case <-ctx.Done():
 	}
 }
 
-func pipe(ctx context.Context, from, to *websocket.Conn) {
+func pipe(ctx context.Context, from, to *websocket.Conn, message io.Reader) {
+	var buf bytes.Buffer
 	for {
-		kind, msg, err := from.Read(ctx)
-		if err != nil || kind != websocket.MessageBinary || to.Write(ctx, kind, msg) != nil {
+		if message == nil {
+			kind, reader, err := from.Reader(ctx)
+			if err != nil || kind != websocket.MessageBinary {
+				return
+			}
+			message = reader
+		}
+		buf.Reset()
+		if _, err := buf.ReadFrom(message); err != nil || to.Write(ctx, websocket.MessageBinary, buf.Bytes()) != nil {
 			return
 		}
+		message = nil
 	}
 }

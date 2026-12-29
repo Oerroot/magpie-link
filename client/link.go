@@ -26,6 +26,7 @@ type device struct {
 	stop               context.CancelFunc
 	run                context.Context
 	remote             *http.ClientConn
+	catalogRevision    uint64
 	phase              string
 	latency            int64
 	busy               int
@@ -207,7 +208,7 @@ func (d *device) serve(ctx context.Context, s state, cfg *tls.Config, raw net.Co
 			w.WriteHeader(204)
 			return
 		}
-		d.forward(w, r, d.gateway, s.Key, nil)
+		d.forward(w, r, d.gateway, s, nil)
 	}), BaseContext: func(net.Listener) context.Context { return ctx }, ConnState: func(_ net.Conn, st http.ConnState) {
 		if st == http.StateClosed {
 			listener.Close()
@@ -229,6 +230,7 @@ func (d *device) call(ctx context.Context, s state, cfg *tls.Config, raw net.Con
 	if err != nil {
 		return "identity"
 	}
+	defer cc.Close()
 	defer cc.Close()
 	for {
 		begin := time.Now()
@@ -304,10 +306,17 @@ func (d *device) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "公司电脑未连接", 503)
 		return
 	}
-	d.forward(w, r, "https://office.link.invalid", "", cc)
+	d.forward(w, r, "https://office.link.invalid", state{}, cc)
 }
 
-func (d *device) forward(w http.ResponseWriter, r *http.Request, target, key string, rt http.RoundTripper) {
+type proxyBuffers struct{ sync.Pool }
+
+func (p *proxyBuffers) Get() []byte  { return *p.Pool.Get().(*[]byte) }
+func (p *proxyBuffers) Put(b []byte) { p.Pool.Put(&b) }
+
+var transferBuffers = &proxyBuffers{sync.Pool{New: func() any { b := make([]byte, 32<<10); return &b }}}
+
+func (d *device) forward(w http.ResponseWriter, r *http.Request, target string, share state, rt http.RoundTripper) {
 	if !routes(r) {
 		w.WriteHeader(403)
 		return
@@ -317,20 +326,29 @@ func (d *device) forward(w http.ResponseWriter, r *http.Request, target, key str
 	d.mu.Unlock()
 	defer func() { d.mu.Lock(); d.busy--; d.mu.Unlock() }()
 	dest, _ := url.Parse(target)
-	proxy := httputil.ReverseProxy{Transport: rt, FlushInterval: -1, Rewrite: func(p *httputil.ProxyRequest) {
+	models := share.Role == office && (r.URL.Path == "/v1/models" || r.URL.Path == "/models")
+	proxy := httputil.ReverseProxy{BufferPool: transferBuffers, Transport: rt, FlushInterval: -1, Rewrite: func(p *httputil.ProxyRequest) {
 		p.SetURL(dest)
 		p.Out.Host = dest.Host
 		for _, h := range []string{"Authorization", "X-Api-Key", "X-Goog-Api-Key", "X-Link-Invite", "Cookie", "X-Magpie-Key", "Proxy-Authorization", "Via"} {
 			p.Out.Header.Del(h)
 		}
-		if key != "" {
-			p.Out.Header.Set("Authorization", "Bearer "+key)
+		if models {
+			p.Out.Header.Set("Accept-Encoding", "identity")
+			p.Out.Header.Del("If-None-Match")
+			p.Out.Header.Del("If-Modified-Since")
+		}
+		if share.Key != "" {
+			p.Out.Header.Set("Authorization", "Bearer "+share.Key)
 			p.Out.Header.Set("Via", "1.1 magpie-device-link")
 		}
 	}, ModifyResponse: func(res *http.Response) error {
 		res.Header.Del("Set-Cookie")
 		if res.StatusCode >= 300 && res.StatusCode < 400 {
 			return errors.New("gateway redirect")
+		}
+		if models && res.StatusCode == http.StatusOK {
+			return d.addSharedModels(res, share.Models)
 		}
 		return nil
 	}, ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {

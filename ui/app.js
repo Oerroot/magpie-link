@@ -31,14 +31,20 @@ async function request(data) {
     body: data ? JSON.stringify(data) : undefined,
     cache: "no-store",
   });
+  if (res.status === 401) {
+    el("reconnect").hidden = false;
+    for (const dialog of document.querySelectorAll("dialog[open]"))
+      dialog.close();
+    throw Error("插件已重启，请重新加载页面");
+  }
   const value = await res.json();
   if (!res.ok) throw Error(value.error?.message || "请求失败");
   return value;
 }
 
+el("reconnect").onclick = () => location.reload();
 const policy = el("policy");
 const invite = el("invitation");
-const selection = el("selection");
 const parse = (value) => [...new Set(value.split(/[,，\s]+/).filter(Boolean))];
 let directory = new Map(),
   editing,
@@ -54,8 +60,10 @@ function notice(message, ok = false) {
 }
 function options(form) {
   const f = form.elements;
+  const shareAll = f.models.value === "all";
   return {
-    models: parse(f.models.value),
+    shareAll,
+    models: shareAll ? [] : parse(f.models.value),
     daily: Number(f.daily.value || 0),
     quotas: f.quotas.checked,
     awake: f.awake.checked,
@@ -67,11 +75,11 @@ function trackChange() {
     current.daily === state.daily &&
     current.quotas === state.quotas &&
     current.awake === state.awake &&
-    current.models.join() === (state.models || []).join();
+    current.models.sort().join() === (state.models || []).toSorted().join();
 }
 function restore() {
   const f = policy.elements;
-  f.models.value = (state.models || []).join(", ");
+  f.models.value = state.models?.length ? state.models.join(", ") : "all";
   f.daily.value = state.daily || "";
   f.quotas.checked = state.quotas;
   f.awake.checked = state.awake;
@@ -79,11 +87,12 @@ function restore() {
   trackChange();
 }
 
+const isGroup = (id) => /^(group|auto)\//.test(id);
 function modelRow(id, chosen) {
   const pick = chosen !== undefined;
   const row = document.createElement(pick ? "label" : "div");
   row.className = "model";
-  const group = id.startsWith("group/");
+  const group = isGroup(id);
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   const use = document.createElementNS(svg.namespaceURI, "use");
   use.setAttribute("href", group ? "#group" : "#box");
@@ -91,7 +100,7 @@ function modelRow(id, chosen) {
   const label = document.createElement("div");
   label.className = "label";
   const name = directory.get(id);
-  if (name && name !== id) {
+  if (name && name !== id && (group || !id.endsWith("/" + name))) {
     const title = document.createElement("span");
     title.className = "name";
     title.textContent = name;
@@ -107,11 +116,6 @@ function modelRow(id, chosen) {
     box.value = id;
     box.checked = chosen;
     row.append(box);
-  } else {
-    const kind = document.createElement("span");
-    kind.className = "type";
-    kind.textContent = group ? "路由组" : id.endsWith("/*") ? "供应商" : "模型";
-    row.append(kind);
   }
   return row;
 }
@@ -122,15 +126,49 @@ function empty(message) {
   note.textContent = message;
   return note;
 }
+function modelSections(ids, selected) {
+  const groups = [],
+    providers = [],
+    previous = [];
+  for (const id of ids) {
+    const rows =
+      selected && !directory.has(id)
+        ? previous
+        : isGroup(id)
+          ? groups
+          : providers;
+    rows.push(modelRow(id, selected?.has(id)));
+  }
+  const sections = [];
+  for (const [name, rows] of [
+    ["路由组", groups],
+    ["供应商模型", providers],
+    ["已保存的规则或暂不可用的模型", previous],
+  ]) {
+    if (!rows.length) continue;
+    const section = document.createElement("section");
+    const heading = document.createElement("h3");
+    heading.textContent = name;
+    section.append(heading, ...rows);
+    sections.push(section);
+  }
+  return sections;
+}
 function renderRules(form) {
-  const ids = parse(form.elements.models.value);
+  const { models: ids, shareAll } = options(form);
   form.querySelector(".count").textContent = ids.length || "";
   form
     .querySelector(".models")
     .replaceChildren(
       ...(ids.length
-        ? ids.map((id) => modelRow(id))
-        : [empty("全部模型，包括以后新增的模型")]),
+        ? modelSections(ids)
+        : [
+            empty(
+              shareAll
+                ? "全部模型，包括以后新增的模型"
+                : "请选择要共享的路由组或供应商模型",
+            ),
+          ]),
     );
 }
 function filterRows(list, filter) {
@@ -140,23 +178,33 @@ function filterRows(list, filter) {
     item.hidden = !item.textContent.toLowerCase().includes(q);
     if (!item.hidden) count++;
   }
+  for (const section of list.querySelectorAll("section"))
+    section.hidden = !section.querySelector(".model:not([hidden])");
   const note = list.querySelector(".empty");
   if (note) note.hidden = count > 0;
 }
 function renderRemote() {
   el("remoteCount").textContent = directory.size || "";
   el("remoteModels").replaceChildren(
-    ...Array.from(directory.keys(), (id) => modelRow(id)),
+    ...modelSections(directory.keys()),
     empty(directory.size ? "没有匹配的模型" : "公司电脑暂无可用模型"),
   );
   filterRows(el("remoteModels"), el("filter"));
 }
 async function loadCatalog() {
-  if (catalogRequest) return catalogRequest;
   const role = state.role;
-  catalogRequest = request({ action: "catalog", details: true })
+  const revision = state.catalogRevision;
+  if (
+    catalogRequest &&
+    catalogRequest.role === role &&
+    catalogRequest.revision === revision
+  )
+    return catalogRequest.promise;
+  const job = { role, revision };
+  catalogRequest = job;
+  job.promise = request({ action: "catalog", details: true })
     .then((entries) => {
-      if (state.role !== role) return;
+      if (catalogRequest !== job || state.role !== role) return;
       directory = new Map(
         entries.map((m) =>
           typeof m === "string"
@@ -166,16 +214,18 @@ async function loadCatalog() {
       );
       if (role === "home") renderRemote();
       else renderRules(role === "office" ? policy : el("create"));
+      return true;
     })
     .catch((e) => {
-      if (role !== state.role) return;
+      if (catalogRequest !== job || role !== state.role) return;
       if (role === "home") el("remoteModels").replaceChildren(empty(e.message));
+      else if (el("catalog").open) el("list").replaceChildren(empty(e.message));
       else notice(e.message);
     })
     .finally(() => {
-      catalogRequest = null;
+      if (catalogRequest === job) catalogRequest = null;
     });
-  return catalogRequest;
+  return job.promise;
 }
 
 function render(s, force = false) {
@@ -190,6 +240,7 @@ function render(s, force = false) {
   el("setup").hidden = !!s.role;
   el("configured").hidden = !s.role;
   if (switched) {
+    catalogRequest = null;
     directory.clear();
     el("filter").value = "";
     el("catalog").close();
@@ -253,7 +304,7 @@ function render(s, force = false) {
           ? "等待家里电脑连接。"
           : "正在连接公司电脑…");
   el("pause").textContent = s.paused ? "恢复连接" : "暂停连接";
-  el("refresh").hidden = local || !online || !s.bound;
+  el("refresh").hidden = local || !online || (!s.bound && !s.notice);
   el("show").hidden = !canInvite;
   el("reset").textContent = local ? "撤销授权" : "解除配对";
   policy.hidden = !local;
@@ -271,7 +322,12 @@ function render(s, force = false) {
     restore();
   if (
     (local && switched) ||
-    (!local && online && (switched || previous.phase !== "online" || force))
+    (!local &&
+      online &&
+      (switched ||
+        previous.phase !== "online" ||
+        s.catalogRevision !== previous.catalogRevision ||
+        force))
   ) {
     if (!local) el("remoteModels").replaceChildren(empty("正在读取模型…"));
     loadCatalog();
@@ -279,12 +335,13 @@ function render(s, force = false) {
 }
 
 function poll(force = false) {
-  if (busy || polling) return polling;
+  if (busy || polling || !el("reconnect").hidden) return polling;
   polling = request()
     .then((data) => {
       if (!busy) render(data, force);
     })
     .catch(() => {
+      if (!el("reconnect").hidden) return;
       el("phase").textContent = "通信组件离线";
       el("phase").dataset.tone = "error";
       el("connection").textContent = "";
@@ -311,6 +368,7 @@ async function run(data, message) {
     result = await request(data);
     if (data.action === "create" || data.action === "join") {
       el("create").reset();
+      el("create").elements.models.value = "";
       el("join").reset();
     }
     if (message) notice(message, true);
@@ -341,32 +399,55 @@ function setup(share) {
 }
 el("use").onclick = () => setup(false);
 el("share").onclick = () => setup(true);
-el("join").onsubmit = (e) => {
-  e.preventDefault();
+function bindAction(id, action) {
+  const button = el(id);
+  const form = button.form;
+  button.onclick = () => {
+    if (!busy && form.reportValidity()) action(form);
+  };
+  form.onkeydown = (event) => {
+    if (event.key !== "Enter" || event.isComposing) return;
+    if (
+      !(event.target instanceof HTMLInputElement) ||
+      !["text", "search", "number", "url", "password"].includes(
+        event.target.type,
+      )
+    )
+      return;
+    event.preventDefault();
+    if (!event.repeat) button.click();
+  };
+}
+bindAction("connect", () => {
   run(
     { action: "join", invite: el("invite").value.trim() },
     "已导入邀请，正在连接",
   );
-};
-el("create").onsubmit = (e) => {
-  e.preventDefault();
-  const f = e.target.elements;
+});
+bindAction("generate", (form) => {
+  const f = form.elements;
+  if (!f.models.value) return chooseModels(form);
   run(
     {
       action: "create",
       relay: f.relay.value.trim(),
       token: f.token.value.trim(),
-      ...options(e.target),
+      ...options(form),
     },
     "邀请已生成",
   );
-};
+});
 policy.oninput = trackChange;
-policy.onsubmit = (e) => {
-  e.preventDefault();
-  if (!el("changes").hidden)
-    run({ action: "policy", ...options(policy) }, "已保存共享设置");
-};
+bindAction("savePolicy", async () => {
+  if (el("changes").hidden) return;
+  const save = el("savePolicy");
+  save.textContent = "正在保存…";
+  try {
+    await run({ action: "policy", ...options(policy) }, "已保存共享设置");
+  } finally {
+    save.textContent = "保存共享设置";
+  }
+});
 el("undo").onclick = restore;
 el("pause").onclick = () =>
   run(
@@ -389,14 +470,16 @@ el("copy").onclick = async () => {
     el("copyState").textContent = "按 Ctrl+C 复制邀请";
   }
 };
-el("download").onclick = () => {
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(
-    new Blob([el("code").value], { type: "text/plain" }),
-  );
-  a.download = "Magpie-Link.txt";
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+el("download").onclick = async () => {
+  el("download").disabled = true;
+  try {
+    const result = await request({ action: "export" });
+    el("copyState").textContent = "已保存到 " + result.path;
+  } catch (e) {
+    el("copyState").textContent = e.message;
+  } finally {
+    el("download").disabled = false;
+  }
 };
 el("import").onclick = () => el("file").click();
 el("file").onchange = async (e) => {
@@ -419,25 +502,22 @@ el("reset").onclick = () => {
     ? "当前连接会中断，专用密钥和邀请将失效。其他账号保持不变。"
     : "将移除此插件添加的供应商。重新配对前，请在公司电脑撤销旧授权。";
   el("confirmReset").textContent = local ? "撤销授权" : "解除配对";
-  el("confirm").returnValue = "";
   el("confirm").showModal();
 };
-el("confirm").onclose = () => {
-  if (el("confirm").returnValue === "ok")
-    run({ action: "reset" }, "已解除配对");
+el("cancelReset").onclick = () => el("confirm").close();
+el("confirmReset").onclick = () => {
+  el("confirm").close();
+  run({ action: "reset" }, "已解除配对");
 };
 
 function chosenIds() {
-  return [
-    ...new Set([
-      ...[...el("list").querySelectorAll(":checked")].map((box) => box.value),
-      ...parse(el("manual").value),
-    ]),
-  ];
+  return Array.from(
+    el("list").querySelectorAll(":checked"),
+    (box) => box.value,
+  );
 }
 function selectionState() {
   const all = el("all").checked;
-  el("limited").disabled = all;
   const count = chosenIds().length;
   el("apply").disabled = !all && !count;
   el("summary").textContent = all
@@ -448,28 +528,26 @@ function selectionState() {
 }
 async function chooseModels(form) {
   editing = form;
-  const selected = parse(form.elements.models.value);
+  const { models, shareAll } = options(form);
+  const selected = new Set(models);
   el("search").value = "";
   el("list").replaceChildren(empty("正在读取模型…"));
   el("apply").disabled = true;
   el("limited").disabled = true;
   el("all").disabled = true;
-  el("manual").value = "";
   el("summary").textContent = "";
-  el("all").checked = selected.length === 0;
+  el("all").checked = shareAll;
   el("catalog").showModal();
-  await loadCatalog();
-  if (!el("catalog").open) return;
+  const loaded = await loadCatalog();
+  if (!el("catalog").open || !loaded) return;
   el("all").disabled = false;
-  el("manual").value = selected.filter((id) => !directory.has(id)).join(", ");
+  el("limited").disabled = false;
+  const ids = new Set([...directory.keys(), ...selected]);
   el("list").replaceChildren(
-    ...Array.from(directory.keys(), (id) =>
-      modelRow(id, selected.includes(id)),
-    ),
-    empty(
-      directory.size ? "没有匹配的模型" : "本机暂无可用模型，可手动填写规则",
-    ),
+    ...modelSections(ids, shareAll ? ids : selected),
+    empty(ids.size ? "没有匹配的模型" : "本机暂无可用模型"),
   );
+  el("list").scrollTop = 0;
   filterRows(el("list"), el("search"));
   selectionState();
   if (el("all").checked) el("all").focus();
@@ -477,19 +555,30 @@ async function chooseModels(form) {
 }
 el("filter").oninput = () => filterRows(el("remoteModels"), el("filter"));
 el("search").oninput = () => filterRows(el("list"), el("search"));
-selection.oninput = selectionState;
-selection.onsubmit = (e) => {
-  e.preventDefault();
-  if (el("apply").disabled) return;
+el("all").oninput = () => {
+  for (const box of el("list").querySelectorAll("input"))
+    box.checked = el("all").checked && directory.has(box.value);
+  selectionState();
+};
+el("list").oninput = () => {
+  el("all").checked = false;
+  selectionState();
+};
+bindAction("apply", () => {
   editing.elements.models.value = el("all").checked
-    ? ""
+    ? "all"
     : chosenIds().join(", ");
   renderRules(editing);
   if (editing === policy) trackChange();
   el("catalog").close();
-};
+});
 el("cancel").onclick = () => el("catalog").close();
 for (const button of document.querySelectorAll(".pick"))
   button.onclick = () => chooseModels(button.form);
 poll();
-setInterval(poll, 2500);
+setInterval(() => {
+  if (!document.hidden) poll();
+}, 2500);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) poll();
+});

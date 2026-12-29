@@ -72,14 +72,14 @@ test.skipIf(!exe)(
         if (r.url.includes("models"))
           return Response.json({
             object: "list",
-            data: [{ id: "sample", object: "model" }],
+            data: ["sample", "second"].map((id) => ({ id, object: "model" })),
           });
         const body = await r.json();
         return Response.json({
           id: "chatcmpl-demo",
           object: "chat.completion",
           created: 1,
-          model: "sample",
+          model: body.model,
           choices: [
             {
               index: 0,
@@ -116,12 +116,20 @@ test.skipIf(!exe)(
           "demo",
           "url=http://127.0.0.1:" + gateway.port + "/v1",
           "key=local-demo-only",
-          "models=sample",
+          "models=sample,second",
         ],
         office,
       );
       await waitFor(() => cli.exitCode !== null, "模拟供应商未创建");
       expect(cli.exitCode).toBe(0);
+      for (const args of [
+        ["provider", "listed", "demo", "no"],
+        ["group", "add", "standard", "models=demo/sample"],
+      ]) {
+        const task = start(exe, args, office);
+        await waitFor(() => task.exitCode !== null, args.join(" "));
+        expect(task.exitCode).toBe(0);
+      }
       expect(
         existsSync(join(office.HOME, "magpie", "providers.json")),
       ).toBeTrue();
@@ -144,11 +152,40 @@ test.skipIf(!exe)(
       const a = app(office),
         b = app(home);
       expect((await a("status")).phase).toBe("idle");
+      const requests = await Promise.all([
+        a("status"),
+        a("catalog"),
+        a("status"),
+      ]);
+      expect(requests[0].phase).toBe("idle");
+      expect(requests[1]).toContain("demo/sample");
+      expect(requests[2].phase).toBe("idle");
+      await expect(
+        a({
+          action: "create",
+          relay: "ws://" + endpoint + "/ws",
+          token,
+          models: [],
+        }),
+      ).rejects.toThrow("请选择");
+      expect(
+        existsSync(join(office.HOME, "magpie", "caller-keys.json")),
+      ).toBeFalse();
+      const list = async (env) =>
+        (
+          await (await fetch("http://" + env.MAGPIE_ADDR + "/v1/models")).json()
+        ).data.map((m) => m.id);
+      expect(await list(office)).toEqual(["group/standard"]);
+      expect(await a("catalog")).toEqual([
+        "demo/sample",
+        "demo/second",
+        "group/standard",
+      ]);
       const { invite } = await a({
         action: "create",
         relay: "ws://" + endpoint + "/ws",
         token,
-        models: ["demo/*"],
+        models: ["group/standard", "demo/sample"],
         daily: 150000,
         quotas: true,
       });
@@ -162,7 +199,10 @@ test.skipIf(!exe)(
       expect((await b("catalog")).includes("demo/sample")).toBeTrue();
       const catalog = await b({ action: "catalog", details: true });
       expect(catalog.map((model) => model.id)).toContain("demo/sample");
-      expect(catalog).toEqual(await a({ action: "catalog", details: true }));
+      expect(catalog.map((m) => m.id)).toEqual([
+        "demo/sample",
+        "group/standard",
+      ]);
       const info = await a("status");
       expect(info.paired).toBeTrue();
       expect(JSON.stringify(info)).not.toContain(token);
@@ -200,7 +240,6 @@ test.skipIf(!exe)(
       expect((await response.json()).choices[0].message.content).toBe(
         "reply-hi",
       );
-      await b("refresh");
       start(exe, ["serve"], home);
       await waitFor(
         () =>
@@ -209,28 +248,69 @@ test.skipIf(!exe)(
             .catch(() => false),
         "家里网关未启动",
       );
-      const reply = await fetch(
-        "http://" + home.MAGPIE_ADDR + "/v1/chat/completions",
-        {
+      const chat = async (model) =>
+        fetch("http://" + home.MAGPIE_ADDR + "/v1/chat/completions", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            model: p.id + "/demo/sample",
+            model: p.id + "/" + model,
             messages: [{ role: "user", content: "home" }],
           }),
-        },
-      );
+        });
+      expect((await list(home)).sort()).toEqual([
+        p.id + "/demo/sample",
+        p.id + "/group/standard",
+      ]);
+      const reply = await chat("demo/sample");
       expect(reply.status).toBe(200);
       expect((await reply.json()).choices[0].message.content).toBe(
         "reply-home",
       );
+      expect((await chat("group/standard")).status).toBe(200);
       await a({
         action: "policy",
-        models: ["demo/*"],
+        models: ["demo/second"],
         daily: 250000,
         quotas: false,
       });
       expect(keys()[0].limit.tokens).toBe(250000);
+      await waitFor(async () => {
+        const s = await b("status");
+        if (s.notice) throw Error(s.notice);
+        return (
+          s.phase === "online" &&
+          (await list(home)).includes(p.id + "/demo/second")
+        );
+      }, "家庭端未自动同步新选择");
+      expect(await b("catalog")).toEqual(["demo/second"]);
+      expect(await list(home)).toEqual([p.id + "/demo/second"]);
+      expect((await chat("demo/second")).status).toBe(200);
+      expect((await chat("demo/sample")).ok).toBeFalse();
+      expect(await list(office)).toEqual(["group/standard"]);
+      await a({ action: "policy", models: ["group/standard"] });
+      await waitFor(async () => {
+        const s = await b("status");
+        if (s.notice) throw Error(s.notice);
+        return (
+          s.phase === "online" &&
+          (await list(home)).includes(p.id + "/group/standard")
+        );
+      }, "未切换为仅共享路由组");
+      expect(await list(home)).toEqual([p.id + "/group/standard"]);
+      expect(await b("catalog")).toEqual(["group/standard"]);
+      expect((await chat("group/standard")).status).toBe(200);
+      expect((await chat("demo/sample")).ok).toBeFalse();
+      await a({ action: "policy", models: [], shareAll: true, daily: 0 });
+      await waitFor(
+        async () => (await list(home)).length === 3,
+        "明确共享全部模型后目录不全",
+      );
+      expect((await list(home)).sort()).toEqual(
+        ["demo/sample", "demo/second", "group/standard"].map(
+          (id) => p.id + "/" + id,
+        ),
+      );
+      await b("refresh");
       await a("pause");
       expect((await a("status")).phase).toBe("paused");
       await a("resume");
@@ -254,5 +334,5 @@ test.skipIf(!exe)(
       rmSync(dir, { recursive: true, force: true, maxRetries: 4 });
     }
   },
-  110000,
+  220000,
 );

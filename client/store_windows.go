@@ -27,4 +27,6 @@ func unprotect(data []byte) ([]byte, error) { return transform(data, false) }
 
 var power = windows.NewLazySystemDLL("kernel32.dll").NewProc("SetThreadExecutionState")
 
+func downloadsFolder() (string, error) { return windows.KnownFolderPath(windows.FOLDERID_Downloads, 0) }
+
 func preventSleep() { power.Call(1) }

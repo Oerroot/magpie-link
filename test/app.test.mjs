@@ -2,6 +2,24 @@ import { test, expect } from "bun:test";
 import { startPageService } from "../lib/page-service.mjs";
 import { readFileSync } from "node:fs";
 
+test("Magpie 仅允许脚本，插件内的操作不能依赖浏览器提交表单", async () => {
+  const submits = [];
+  const buttons = new Set();
+  const page = new HTMLRewriter()
+    .on("form button, template button", {
+      element(button) {
+        const id = button.getAttribute("id");
+        if (id) buttons.add(id);
+        if (button.getAttribute("type") !== "button") submits.push(id);
+      },
+    })
+    .transform(new Response(readFileSync("ui/index.html")));
+  await page.text();
+  expect(submits).toEqual([]);
+  for (const id of ["savePolicy", "apply", "generate", "connect"])
+    expect(buttons.has(id)).toBeTrue();
+});
+
 test("页面只接受本机请求与页面专用令牌", async () => {
   const page = startPageService({
     port: 0,
@@ -18,6 +36,16 @@ test("页面只接受本机请求与页面专用令牌", async () => {
     const headers = { "x-magpie-link-token": page.token };
     const status = await fetch(url + "/api/status", { headers });
     expect(await status.json()).toEqual({ action: "status" });
+    const action = async (type) =>
+      fetch(url + "/api/device", {
+        method: "POST",
+        headers: { ...headers, "content-type": type, origin: "null" },
+        body: JSON.stringify({ action: "catalog" }),
+      });
+    expect((await action("application/json-invalid")).status).toBe(415);
+    const allowed = await action("application/json; charset=utf-8");
+    expect(allowed.headers.get("access-control-allow-origin")).toBe("null");
+    expect(await allowed.json()).toEqual({ action: "catalog" });
     const cross = await fetch(url + "/api/status", {
       headers: { ...headers, origin: "https://invalid.example" },
     });

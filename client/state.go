@@ -30,24 +30,25 @@ type invitation struct {
 }
 
 type state struct {
-	Role     string
-	Relay    string
-	Token    string
-	Channel  string
-	Secret   string
-	Expires  int64
-	Cert     []byte
-	Private  []byte
-	Peer     []byte
-	Key      string
-	KeyID    string
-	Provider string
-	Bound    bool
-	Paused   bool
-	Models   []string
-	Daily    int64
-	Quotas   bool
-	Awake    bool
+	Role          string
+	Relay         string
+	Token         string
+	Channel       string
+	Secret        string
+	Expires       int64
+	Cert          []byte
+	Private       []byte
+	Peer          []byte
+	Key           string
+	KeyID         string
+	Provider      string
+	Bound         bool
+	Paused        bool
+	PolicyPending bool
+	Models        []string
+	Daily         int64
+	Quotas        bool
+	Awake         bool
 }
 
 func randomID() string {
@@ -86,24 +87,50 @@ func (s state) invite() string {
 	return "ML1." + base64.RawURLEncoding.EncodeToString(b)
 }
 
+func (s state) exportInvite(dir string) (any, error) {
+	invite := s.invite()
+	if invite == "" {
+		return nil, errors.New("邀请已失效")
+	}
+	fail := errors.New("保存失败，请检查下载目录或使用复制邀请")
+	f, err := os.CreateTemp(dir, "Magpie-Link-*.txt")
+	if err != nil {
+		return nil, fail
+	}
+	_, writeErr := f.WriteString(invite)
+	if closeErr := f.Close(); writeErr != nil || closeErr != nil {
+		os.Remove(f.Name())
+		return nil, fail
+	}
+	return map[string]string{"path": f.Name()}, nil
+}
+
 func join(raw string) (state, error) {
 	raw = strings.TrimSpace(raw)
 	b, err := base64.RawURLEncoding.DecodeString(strings.TrimPrefix(raw, "ML1."))
 	var i invitation
-	if !strings.HasPrefix(raw, "ML1.") || err != nil || json.Unmarshal(b, &i) != nil || len(i.Secret) != 64 || len(i.Channel) != 64 || validateRelay(i.Relay) != nil {
+	if !strings.HasPrefix(raw, "ML1.") || err != nil || json.Unmarshal(b, &i) != nil || !validID(i.Secret) || !validID(i.Channel) || validateRelay(i.Relay) != nil {
 		return state{}, errors.New("邀请格式无效")
 	}
 	if time.Now().Unix() >= i.Expires {
 		return state{}, errors.New("邀请已过期，请在公司电脑重新生成")
 	}
 	cert, err := x509.ParseCertificate(i.Certificate)
-	if err != nil || cert.VerifyHostname("office.link.invalid") != nil {
+	if err != nil || cert.VerifyHostname("office.link.invalid") != nil || time.Now().After(cert.NotAfter) || time.Now().Before(cert.NotBefore) {
 		return state{}, errors.New("邀请缺少有效的公司设备证书")
 	}
 	s, err := identity(home)
 	s.Relay, s.Channel, s.Peer, s.Secret, s.Expires = i.Relay, i.Channel, i.Certificate, i.Secret, i.Expires
 	s.Provider = "office-" + randomID()[:8]
 	return s, err
+}
+
+func validID(value string) bool {
+	if len(value) != 64 {
+		return false
+	}
+	_, err := hex.DecodeString(value)
+	return err == nil && value == strings.ToLower(value)
 }
 
 func (s state) tlsConfig() (*tls.Config, error) {
