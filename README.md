@@ -17,7 +17,7 @@
 
 ## 本地开发
 
-在 Windows PowerShell 7 上使用 Go 1.26 或更新版本。运行 `./build.ps1` 构建 Windows 插件和 Linux amd64 中继，压缩包生成在 `dist/`。请分发构建出的安装包，直接克隆的源码不含客户端程序。
+在 Windows PowerShell 7 上使用 Go 1.26 或更新版本。运行 `./build.ps1` 构建 Windows 插件和 Linux amd64 中继，压缩包生成在 `dist/`。请分发构建出的安装包，直接克隆的源码不含客户端程序。需要独立 TLS 端口和自签名证书时，参见[专用包构建及部署](docs/PLUGIN.md#独立-tls-端口)。
 
 使用 Bun 和已安装的 Magpie 执行完整测试及打包。以下命令假定 Bun 在 PATH 中，也可传入本机 Bun 可执行文件路径。
 

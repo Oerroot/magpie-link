@@ -17,7 +17,37 @@ curl -i http://127.0.0.1:8787/healthz
 
 本机健康检查应返回 HTTP 204。中继默认只监听 `127.0.0.1:8787`，可在环境文件中设置 `LINK_LISTEN`。在现有反向代理中增加独立域名的 `/ws` 入口，保留 WebSocket 升级支持及 Authorization、X-Link-Role 和 X-Link-Channel 请求头。只公开 WSS 入口，禁止记录请求头、消息正文和接入凭据。示例站点名须换成实际域名，验证配置后再重载。中继允许最多 64 个同时占用的连接，两个连接组成一对。
 
-公网地址形如 `wss://link.example.com/ws`。需要 Windows 信任的服务器证书。明文 WebSocket 只支持本机 `ws://127.0.0.1:端口/ws` 联调。中继接入凭据变更时需重新创建邀请。中继可以观察连接时间、网络地址、随机通道标识和数据量。
+## 独立 TLS 端口
+
+当 443 已由其他业务使用时，可让中继直接提供 WSS，省去反向代理。需要独立的 TCP 端口、匹配访问地址的服务器证书及对应私钥。端口由部署者选择，以下示例使用 8443。用 IP 地址连接时，证书的 SAN 必须包含对应 IP。
+
+将证书和私钥保存在服务器的 `/etc/magpie-link/relay.pem` 和 `/etc/magpie-link/relay.key`，仅允许管理员读取。保留原接入凭据，在 `/etc/magpie-link.env` 加入 `LINK_TLS=1` 和 `LINK_LISTEN=0.0.0.0:8443`。在 `/etc/systemd/system/magpie-link-relay.service.d/tls.conf` 写入以下内容。
+
+```ini
+[Service]
+LoadCredential=relay.pem:/etc/magpie-link/relay.pem
+LoadCredential=relay.key:/etc/magpie-link/relay.key
+CPUQuota=35%
+CPUWeight=20
+MemoryHigh=64M
+MemoryMax=128M
+MemorySwapMax=0
+TasksMax=48
+Nice=10
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+PrivateDevices=yes
+UMask=0077
+```
+
+重新加载 systemd 配置后仅重启 `magpie-link-relay`。确认服务端监听和健康检查，再检查云端入站规则能否让两台电脑访问该端口。独立端口模式无须修改现有反向代理。停用时先关闭专用入口并停止该服务，保留凭据用于恢复。
+
+使用自签名服务器证书时，通过可信管理连接取得公钥证书，核对指纹后运行 `./build.ps1 -RelayCertificate _local/relay/relay.pem`。两台电脑使用同一份带 `-private.zip` 后缀的包。包内只增加服务器公钥证书，客户端只对匹配的主机使用它。私钥和接入凭据不得打包。更换自签名证书后须同步更新两端的 `bin/relay.pem`。
+
+## 连接要求
+
+公网地址形如 `wss://link.example.com/ws` 或 `wss://服务器IP:8443/ws`。通用包使用 Windows 信任的服务器证书。明文 WebSocket 只支持本机 `ws://127.0.0.1:端口/ws` 联调。中继接入凭据变更时需重新创建邀请。中继可以观察连接时间、网络地址、随机通道标识和数据量。
 
 ## 两台电脑
 

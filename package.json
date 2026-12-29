@@ -1,6 +1,6 @@
 {
   "name": "oerroot-magpie-link",
-  "version": "0.3.0-dev.1",
+  "version": "0.3.0-dev.2",
   "description": "在两台 Magpie 之间配对设备并共享模型",
   "type": "module",
   "main": "./index.mjs",

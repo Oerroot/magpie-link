@@ -112,6 +112,9 @@ func (d *device) connect(ctx context.Context, s state) string {
 	dial, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if err := setRelayTrust(client, s.Relay); err != nil {
+		return "identity"
+	}
 	ws, res, err := websocket.Dial(dial, s.Relay, &websocket.DialOptions{HTTPHeader: h, HTTPClient: client})
 	if err != nil {
 		if res != nil {
