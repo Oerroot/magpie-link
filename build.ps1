@@ -70,8 +70,9 @@ try {
  }finally{$stream.Dispose()}
  Copy-Item -LiteralPath $archive -Destination "dist/$packageName.zip" -Force
  Copy-Item -LiteralPath "bin/link-relay-linux-amd64" -Destination "$relay/link-relay" -Force
+ [IO.File]::WriteAllText("$relay/install.sh",[IO.File]::ReadAllText("$PSScriptRoot/relay/install.sh").Replace("`r`n","`n"),[Text.UTF8Encoding]::new($false))
  Copy-Item -LiteralPath "relay/Caddyfile.example","relay/magpie-link-relay.service","docs/PLUGIN.md" -Destination $relay -Force
- $relayFiles="link-relay","Caddyfile.example","magpie-link-relay.service","PLUGIN.md" | ForEach-Object {"magpie-link-relay/$_"}
+ $relayFiles="link-relay","install.sh","Caddyfile.example","magpie-link-relay.service","PLUGIN.md" | ForEach-Object {"magpie-link-relay/$_"}
  Invoke-LinkBuildCommand tar (@("-czf","dist/magpie-link-$version-linux-amd64.tar.gz","-C",$stage)+$relayFiles)
 } finally {
  foreach($k in $vars){[Environment]::SetEnvironmentVariable($k,$before[$k])}

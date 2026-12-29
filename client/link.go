@@ -19,6 +19,7 @@ import (
 
 type device struct {
 	control            sync.Mutex
+	transfer           *transfer
 	notice             string
 	mu                 sync.Mutex
 	path, gateway, api string
@@ -73,6 +74,7 @@ func (d *device) setPhase(ctx context.Context, phase string) {
 
 func (d *device) loop(ctx context.Context) {
 	delay := time.Second
+	tryNew := true
 	for ctx.Err() == nil {
 		d.mu.Lock()
 		s := d.s
@@ -82,6 +84,12 @@ func (d *device) loop(ctx context.Context) {
 			return
 		}
 		start := time.Now()
+		if s.Role == home && s.Pending != nil {
+			if tryNew {
+				s.Relay, s.RelayCert = s.Pending.Relay, s.Pending.Cert
+			}
+			tryNew = !tryNew
+		}
 		reason := d.connect(ctx, s)
 		d.mu.Lock()
 		if d.run != ctx {
@@ -93,6 +101,10 @@ func (d *device) loop(ctx context.Context) {
 		d.latency = 0
 		d.phase = reason
 		d.mu.Unlock()
+		if reason == "connecting" {
+			delay = time.Second
+			continue
+		}
 		if time.Since(start) > 20*time.Second {
 			delay = time.Second
 		}
@@ -111,19 +123,22 @@ func (d *device) connect(ctx context.Context, s state) string {
 	h.Set("X-Link-Channel", s.Channel)
 	if s.Role == office {
 		h.Set("Authorization", "Bearer "+s.Token)
+		if proof := s.proof(); proof != "" {
+			h.Set("X-Link-Proof", proof)
+		}
 	}
 	dial, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	client, err := s.relayClient()
 	if err != nil {
-		return "certificate"
+		return d.recoverRelay(ctx, s)
 	}
 	ws, res, err := websocket.Dial(dial, s.Relay, &websocket.DialOptions{HTTPHeader: h, HTTPClient: client})
 	if err != nil {
 		var trust x509.UnknownAuthorityError
 		var cert *tls.CertificateVerificationError
 		if errors.As(err, &trust) || errors.As(err, &cert) {
-			return "certificate"
+			return d.recoverRelay(ctx, s)
 		}
 		if res != nil {
 			if res.StatusCode == 403 {
@@ -205,6 +220,9 @@ func (d *device) serve(ctx context.Context, s state, cfg *tls.Config, raw net.Co
 		allowed := bytes.Equal(d.s.Peer, peer.Raw)
 		if allowed {
 			d.phase = "online"
+			if r.URL.Path == "/link" && r.Method == "POST" {
+				d.acceptMoveLocked(w, r)
+			}
 		}
 		d.mu.Unlock()
 		if !allowed {
@@ -212,6 +230,10 @@ func (d *device) serve(ctx context.Context, s state, cfg *tls.Config, raw net.Co
 			return
 		}
 		if r.URL.Path == "/link" && r.Method == "POST" {
+			if ctx.Err() != nil {
+				w.WriteHeader(503)
+				return
+			}
 			w.WriteHeader(204)
 			return
 		}
@@ -238,12 +260,16 @@ func (d *device) call(ctx context.Context, s state, cfg *tls.Config, raw net.Con
 		return "identity"
 	}
 	defer cc.Close()
+	readyID := ""
 	for {
 		begin := time.Now()
 		check, finish := context.WithTimeout(ctx, 12*time.Second)
 		req, _ := http.NewRequestWithContext(check, "POST", "https://office.link.invalid/link", nil)
 		if s.Secret != "" {
 			req.Header.Set("X-Link-Invite", s.Secret)
+		}
+		if readyID != "" {
+			req.Header.Set("X-Link-Ready", readyID)
 		}
 		res, err := cc.RoundTrip(req)
 		finish()
@@ -254,23 +280,41 @@ func (d *device) call(ctx context.Context, s state, cfg *tls.Config, raw net.Con
 		if res.StatusCode != 204 {
 			return "identity"
 		}
+		offer := res.Header.Get("X-Link-Move")
+		var pending *destination
+		if offer != "" && readyID == "" {
+			pending, _ = stage(ctx, offer)
+		}
 		d.mu.Lock()
 		if d.run != ctx {
 			d.mu.Unlock()
 			return "offline"
 		}
-		if s.Secret != "" {
-			s.Secret = ""
-			s.Expires = 0
-			if d.commitLocked(s) != nil {
+		next := d.s
+		readyID = ""
+		if pending != nil && d.busy == 0 {
+			readyID = digest([]byte(offer))
+		}
+		if next.Secret != "" || next.Pending != nil || readyID != "" {
+			next.Secret, next.Expires = "", 0
+			next.Relay, next.RelayCert = s.Relay, s.RelayCert
+			next.Pending = nil
+			if readyID != "" {
+				next.Pending = pending
+			}
+			if d.commitLocked(next) != nil {
 				d.mu.Unlock()
 				return "storage"
 			}
 		}
+		s = d.s
 		d.latency = time.Since(begin).Milliseconds()
 		d.remote = cc
 		d.phase = "online"
 		d.mu.Unlock()
+		if readyID != "" {
+			continue
+		}
 		select {
 		case <-ctx.Done():
 			return "offline"

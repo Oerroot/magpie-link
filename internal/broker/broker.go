@@ -21,6 +21,7 @@ type Broker struct {
 }
 
 type slot struct {
+	proof   string
 	claimed bool
 	guest   chan *websocket.Conn
 	done    chan struct{}
@@ -35,6 +36,23 @@ var idPattern = regexp.MustCompile("^[0-9a-f]{64}$")
 func (b *Broker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path == "/healthz" {
 		w.WriteHeader(204)
+		return
+	}
+	if r.URL.Path == "/proof" && r.Method == "GET" && r.Header.Get("Origin") == "" {
+		key := r.Header.Get("X-Link-Lookup")
+		if idPattern.MatchString(key) {
+			b.mu.Lock()
+			defer b.mu.Unlock()
+			for _, host := range b.hosts {
+				if len(host.proof) == 64+86 && host.proof[:64] == key {
+					w.Header().Set("Cache-Control", "no-store")
+					w.Header().Set("X-Link-Proof", host.proof[64:])
+					w.WriteHeader(204)
+					return
+				}
+			}
+		}
+		http.NotFound(w, r)
 		return
 	}
 	if r.URL.Path != "/ws" || r.Method != "GET" || r.Header.Get("Origin") != "" {
@@ -87,7 +105,7 @@ func (b *Broker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(503)
 		return
 	}
-	s = &slot{guest: make(chan *websocket.Conn), done: make(chan struct{})}
+	s = &slot{proof: r.Header.Get("X-Link-Proof"), guest: make(chan *websocket.Conn), done: make(chan struct{})}
 	b.hosts[id] = s
 	b.mu.Unlock()
 	defer func() {

@@ -21,6 +21,7 @@ import (
 
 type command struct {
 	Action   string
+	Code     string
 	RelayPEM string
 	Relay    string
 	Token    string
@@ -111,6 +112,13 @@ func (d *device) policy(s state, previous *state) error {
 func (d *device) create(c command) (any, error) {
 	if err := c.validate(); err != nil {
 		return nil, err
+	}
+	if c.Code != "" {
+		v, cert, err := decodeCode(c.Code)
+		if err != nil {
+			return nil, err
+		}
+		c.Relay, c.Token, c.RelayPEM = v.Relay, v.Token, string(cert)
 	}
 	if err := validateRelay(c.Relay); err != nil {
 		return nil, err
@@ -308,6 +316,8 @@ func (d *device) runCommand(c command) (any, error) {
 		return nil, errors.New("请先配对设备")
 	}
 	switch c.Action {
+	case "move":
+		return nil, d.move(c.Code)
 	case "certificate":
 		data := []byte(c.RelayPEM)
 		if _, err := relayPool(s.Relay, data); err != nil {

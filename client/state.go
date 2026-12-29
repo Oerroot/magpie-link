@@ -32,7 +32,8 @@ type invitation struct {
 
 type state struct {
 	Role          string
-	RelayCert     []byte `json:",omitempty"`
+	Pending       *destination `json:",omitempty"`
+	RelayCert     []byte       `json:",omitempty"`
 	Relay         string
 	Token         string
 	Channel       string
@@ -75,8 +76,8 @@ func identity(role string) (state, error) {
 
 func validateRelay(raw string) error {
 	u, err := url.Parse(raw)
-	if err != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Path != "/ws" || !(u.Scheme == "wss" || u.Scheme == "ws" && u.Hostname() == "127.0.0.1") {
-		return errors.New("请填写 wss://域名/ws，本机测试可使用 ws://127.0.0.1:端口/ws")
+	if err != nil || u.Hostname() == "" || u.User != nil || u.Opaque != "" || u.ForceQuery || u.RawPath != "" || strings.Contains(raw, "#") || u.RawQuery != "" || u.Fragment != "" || u.Path != "/ws" || !(u.Scheme == "wss" || u.Scheme == "ws" && u.Hostname() == "127.0.0.1") {
+		return errors.New("请填写 wss://地址:端口/ws，本机测试可使用 ws://127.0.0.1:端口/ws")
 	}
 	return nil
 }

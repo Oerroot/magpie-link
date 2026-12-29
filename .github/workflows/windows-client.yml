@@ -4,6 +4,8 @@ on:
     branches: [main]
     paths:
       - 'client/**'
+      - 'internal/**'
+      - 'relay/**'
       - 'go.mod'
       - 'go.sum'
       - 'bin/link-client.exe'

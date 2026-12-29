@@ -9,7 +9,8 @@ for (const id of ["initialRules", "rules"])
   el(id).append(el("controls").content.cloneNode(true));
 
 const hints = {
-  certificate: "请检查中继证书与系统时间。",
+  unconfirmed: "等待共享端确认中继身份。请保持共享端在线并更新插件，确认后会自动重连。",
+  certificate: "无法确认中继身份，请核对服务器配置和系统时间。",
   relay: "检查中继地址与网络，恢复后将自动重连。",
   denied: "请核对中继接入凭据，解除后重新配置。",
   identity: "请检查邀请是否已使用、设备是否被撤销，以及两边的系统时间。",
@@ -246,6 +247,7 @@ function render(s, force = false) {
     el("filter").value = "";
     el("catalog").close();
     el("confirm").close();
+    closeMove();
   }
   if (!canInvite) invite.close();
   if (!s.role) {
@@ -269,6 +271,7 @@ function render(s, force = false) {
         connecting: "正在连接",
         relay: "中继不可达",
         certificate: "中继证书验证失败",
+        unconfirmed: "等待身份确认",
         denied: "中继拒绝连接",
         expired: "邀请已过期",
         identity: "设备验证失败",
@@ -306,7 +309,9 @@ function render(s, force = false) {
           : "正在连接远程设备…");
   el("pause").textContent = s.paused ? "恢复连接" : "暂停连接";
   el("refresh").hidden = local || !online || (!s.bound && !s.notice);
-  el("repair").hidden =
+  el("move").hidden = !local || !online || !s.paired;
+  if (el("move").hidden && !busy) closeMove();
+  el("repair").hidden = !local ||
     !s.relay.startsWith("wss://") || !["certificate", "relay"].includes(s.phase);
   el("show").hidden = !canInvite;
   el("reset").textContent = local ? "撤销授权" : "解除配对";
@@ -371,16 +376,19 @@ async function run(data, message) {
     result = await request(data);
     if (data.action === "create" || data.action === "join") {
       el("create").reset();
+      setManual(false);
       clearCertificate();
       el("create").elements.models.value = "";
       el("join").reset();
     }
+    if (data.action === "move") closeMove();
     if (message) notice(message, true);
   } catch (e) {
     notice(e.message);
   } finally {
     busy = false;
     active.forEach((b) => (b.disabled = false));
+    if (el("manualRelay").hidden) setManual(false);
     await poll(!!result && ["policy", "refresh"].includes(data.action));
   }
   if (
@@ -428,6 +436,37 @@ bindAction("connect", () => {
     "已导入邀请，正在连接",
   );
 });
+function closeMove() {
+  el("newCode").value = "";
+  el("moveRow").hidden = true;
+  el("move").textContent = "更换中继";
+}
+el("move").onclick = () => {
+  if (!el("moveRow").hidden) return closeMove();
+  el("moveRow").hidden = false;
+  el("move").textContent = "取消更换";
+  el("newCode").focus();
+};
+el("applyMove").onclick = async () => {
+  const code = el("newCode").value.trim();
+  if (!code) return notice("请填写新中继连接码");
+  el("applyMove").textContent = "等待使用端确认…";
+  try {
+    await run({ action: "move", code }, "已切换中继，正在重连");
+  } finally {
+    el("applyMove").textContent = "验证并切换";
+  }
+};
+function setManual(manual) {
+  const f = el("create").elements;
+  el("codeRow").hidden = manual;
+  el("manualRelay").hidden = !manual;
+  f.connectionCode.required = !manual;
+  f.relay.required = f.token.required = manual;
+  f.relay.disabled = f.token.disabled = !manual;
+  el("manual").textContent = manual ? "使用中继连接码" : "手动填写地址和凭据";
+}
+el("manual").onclick = () => setManual(el("manualRelay").hidden);
 let relayPEM = "";
 const certHint = el("certName").textContent;
 function clearCertificate() {
@@ -466,9 +505,9 @@ bindAction("generate", (form) => {
   run(
     {
       action: "create",
-      relay: f.relay.value.trim(),
-      token: f.token.value.trim(),
-      relayPEM,
+      ...(el("manualRelay").hidden
+        ? { code: f.connectionCode.value.trim() }
+        : { relay: f.relay.value.trim(), token: f.token.value.trim(), relayPEM }),
       ...options(form),
     },
     "邀请已生成",

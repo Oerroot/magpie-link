@@ -6,7 +6,7 @@ test("Magpie 仅允许脚本，插件内的操作不能依赖浏览器提交表�
   const submits = [];
   const buttons = new Set();
   const page = new HTMLRewriter()
-    .on("form button, template button", {
+    .on("form button, template button, #moveRow button, #move", {
       element(button) {
         const id = button.getAttribute("id");
         if (id) buttons.add(id);
@@ -16,7 +16,7 @@ test("Magpie 仅允许脚本，插件内的操作不能依赖浏览器提交表�
     .transform(new Response(readFileSync("ui/index.html")));
   await page.text();
   expect(submits).toEqual([]);
-  for (const id of ["savePolicy", "apply", "generate", "connect"])
+  for (const id of ["savePolicy", "apply", "generate", "connect", "manual", "move", "applyMove"])
     expect(buttons.has(id)).toBeTrue();
 });
 

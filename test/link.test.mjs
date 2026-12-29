@@ -40,7 +40,8 @@ test.skipIf(!exe)(
     const children = [],
       apps = [];
     function start(bin, args, env) {
-      const proc = spawn(bin, args, {
+      const program = args[0] === "serve" ? bin.replace(/magpie\.com$/i, "magpie.exe") : bin;
+      const proc = spawn(program, args, {
         env,
         windowsHide: true,
         stdio: bin === exe ? "ignore" : "inherit",
