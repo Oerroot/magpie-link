@@ -216,6 +216,8 @@ func (d *device) ownedProvider(s state) (*linkedProvider, error) {
 	return nil, nil
 }
 
+type catalogSyncError struct{ error }
+
 func (d *device) bind(force bool) error {
 	d.mu.Lock()
 	s, conn := d.s, d.remote
@@ -230,7 +232,7 @@ func (d *device) bind(force bool) error {
 
 	items, err := d.catalog()
 	if err != nil {
-		return err
+		return catalogSyncError{err}
 	}
 	ids := modelIDs(items)
 	if provider != nil {
@@ -415,7 +417,8 @@ func (d *device) runCommand(c command) (any, error) {
 func (d *device) autoBind(ctx context.Context) {
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
-	var synced *http.ClientConn
+	var last *http.ClientConn
+	attempts := 0
 	for {
 		select {
 		case <-ctx.Done():
@@ -428,12 +431,21 @@ func (d *device) autoBind(ctx context.Context) {
 		d.mu.Lock()
 		conn := d.remote
 		d.mu.Unlock()
-		if conn != nil && conn != synced {
-			synced = conn
-			if err := d.bind(false); err != nil {
-				d.mu.Lock()
-				d.notice = err.Error()
-				d.mu.Unlock()
+		if conn != last {
+			last, attempts = conn, 0
+		}
+		if conn != nil && attempts < 3 {
+			attempts++
+			err := d.bind(false)
+			if _, transient := err.(catalogSyncError); !transient || attempts == 3 {
+				attempts = 3
+				if err != nil {
+					d.mu.Lock()
+					if d.remote == conn {
+						d.notice = err.Error()
+					}
+					d.mu.Unlock()
+				}
 			}
 		}
 		d.control.Unlock()

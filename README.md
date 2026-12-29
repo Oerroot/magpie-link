@@ -2,15 +2,21 @@
 
 在两台 Magpie 之间共享模型和路由组。提供模型的设备称为共享端，调用模型的设备称为使用端。两端主动连接自建中继，供应商账号和专用网关密钥留在共享端。
 
-本项目在 [blankPen/magpie-link](https://github.com/blankPen/magpie-link/tree/d3a54256afefe90b6285d8174d8d454cad89ded1) 的基础上开发，沿用 MIT 许可。插件 ID 为 `oerroot-magpie-link`。此版使用独立的配对协议、端口和设备存储，需同时使用本版插件和中继。请停用旧版共享，检查并撤销不再使用的旧密钥。
+本项目在 [blankPen/magpie-link](https://github.com/blankPen/magpie-link/tree/d3a54256afefe90b6285d8174d8d454cad89ded1) 的基础上开发，沿用 MIT 许可。插件 ID 为 `oerroot-magpie-link`。原项目与本插件的配对协议不同。已使用本仓库本地版的设备可以保留原配对。
 
-## 使用
+## 在 Magpie 中安装和更新
 
-支持两台 Windows x64 电脑一对一连接。共享端需保持在线并运行 Magpie。两端使用同一版 Windows 压缩包。直接从 GitHub 安装源码缺少通信程序，使用自签名中继时还缺少配套证书。
+支持 Windows x64。在 Magpie「插件 → 发现」清空顶部搜索框，滚动到页面底部的手动安装栏，输入 `github:Oerroot/magpie-link`，点击「安装」。核对仓库和 Windows 通信组件提示后确认。安装后侧栏显示「设备互联」。以后在「插件 → 已安装」检查更新，更新 GitHub 来源的这一项。
+
+**已经配对的本地版**请先停用旧插件并保留原目录，安装 GitHub 版后等它重连。不要撤销授权或解除配对。使用自签名中继时会自动读取旧插件中的公钥证书。详见[升级插件](docs/PLUGIN.md#升级插件)。
+
+## 首次配对
+
+共享端需保持在线并运行 Magpie。
 
 1. 在服务器上部署中继，准备 WSS 地址和中继接入凭据。见 [安装和运维](docs/PLUGIN.md)。
-2. 在两台电脑分别解压 Windows 包，在 Magpie 插件页添加解压后的 `oerroot-magpie-link` 文件夹。Magpie 会提示包内含 Windows 通信组件，请核对来源后确认安装。若使用命令行，在解压位置运行 `magpie plugin add ./oerroot-magpie-link`。
-3. 在共享端打开「设备互联」，选择「共享模型」，填写地址和中继接入凭据，勾选需要的路由组或供应商模型，设置每日上限，生成邀请。通过私密渠道将邀请传给使用端。
+2. 在两台电脑分别按上述方法安装插件。使用命令行也可以运行 `magpie plugin add github:Oerroot/magpie-link`。
+3. 在共享端打开「设备互联」，选择「共享模型」，填写地址和中继接入凭据。自签名中继还需选择经核实的公钥证书 `relay.pem`。勾选需要的路由组或供应商模型，设置每日上限，生成邀请。通过私密渠道将邀请传给使用端。
 4. 在使用端打开「设备互联」，选择「使用模型」，粘贴邀请或导入文件，点击「连接设备」。配对后在 Agent 页选择「Magpie Link」下的模型。共享端允许查看额度时，可在「用量」中查看供应商支持的额度信息。邀请用完后清除剪贴板和配对文件。
 
 只希望由共享端统一分配模型时，仅勾选路由组。单独勾选供应商模型后，使用端可以直接指定这个模型。勾选当前全部项目与打开「共享全部模型」有区别，后者还会授权未来新增的模型。详见[共享设置和更新](docs/PLUGIN.md#两台电脑)。
@@ -19,7 +25,7 @@
 
 ## 本地开发
 
-在 Windows 的 PowerShell 7 上使用 Go 1.26 或更新版本。运行 `./build.ps1` 构建 Windows 插件和 Linux amd64 中继，压缩包生成在 `dist/`。请分发构建出的安装包，直接克隆的源码不含客户端程序。需要独立 TLS 端口和自签名证书时，参见[专用包构建及部署](docs/PLUGIN.md#独立-tls-端口)。
+在 Windows 的 PowerShell 7 上使用 Go 1.26 或更新版本。运行 `./build.ps1` 构建 Windows 插件和 Linux amd64 中继，压缩包生成在 `dist/`。GitHub 安装直接使用仓库内的 `bin/link-client.exe`。发布客户端改动时，用 `./build.ps1 -ClientOnly` 重新构建并随源码提交。仓库仅分发通用程序，禁止提交中继证书、私钥、凭据、邀请和设备配置。独立 TLS 端口见[部署说明](docs/PLUGIN.md#独立-tls-端口)。
 
 使用 Bun 和已安装的 Magpie 执行完整测试及打包。以下命令假定 Bun 在 PATH 中，也可传入本机 Bun 可执行文件路径。
 

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/tls"
@@ -10,11 +11,13 @@ import (
 	"encoding/pem"
 	"math/big"
 	"net"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -143,6 +146,31 @@ func migratePair(t *testing.T, s state, cert []byte) state {
 		t.Fatal("repeat migration")
 	}
 	return out
+}
+
+func TestRetryCatalogAfterUpgrade(t *testing.T) {
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if requests.Add(1) == 1 {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		w.Write([]byte(`{"data":[{"id":"demo/model"}]}`))
+	}))
+	defer server.Close()
+	path := filepath.Join(t.TempDir(), "plugin-data", "oerroot-magpie-link", "device.bin")
+	d := &device{path: path, api: server.URL, remote: &http.ClientConn{}, s: state{Role: home, Provider: "link-existing", Key: "local", Bound: true}}
+	saved := `{"providers":[{"id":"link-existing","preset":"remote-magpie","chat":"` + server.URL + `/v1","key":"local","models":["demo/model"]}]}`
+	if err := os.WriteFile(d.providersPath(), []byte(saved), 0600); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	go d.autoBind(ctx)
+	until(t, func() bool { d.mu.Lock(); defer d.mu.Unlock(); return d.catalogRevision == 1 })
+	if requests.Load() != 2 || d.status().(map[string]any)["notice"] != "" {
+		t.Fatal("catalog retry failed")
+	}
 }
 
 func TestInvalidRelayTrust(t *testing.T) {

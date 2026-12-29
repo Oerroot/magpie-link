@@ -89,6 +89,7 @@ func (d *device) loop(ctx context.Context) {
 			return
 		}
 		d.remote = nil
+		d.notice = ""
 		d.latency = 0
 		d.phase = reason
 		d.mu.Unlock()
@@ -236,7 +237,6 @@ func (d *device) call(ctx context.Context, s state, cfg *tls.Config, raw net.Con
 	if err != nil {
 		return "identity"
 	}
-	defer cc.Close()
 	defer cc.Close()
 	for {
 		begin := time.Now()
