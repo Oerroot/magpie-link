@@ -160,6 +160,9 @@ test.skipIf(!exe)(
         return s.bound;
       }, "自动接入未完成");
       expect((await b("catalog")).includes("demo/sample")).toBeTrue();
+      const catalog = await b({ action: "catalog", details: true });
+      expect(catalog.map((model) => model.id)).toContain("demo/sample");
+      expect(catalog).toEqual(await a({ action: "catalog", details: true }));
       const info = await a("status");
       expect(info.paired).toBeTrue();
       expect(JSON.stringify(info)).not.toContain(token);

@@ -19,14 +19,15 @@ import (
 )
 
 type command struct {
-	Action string
-	Relay  string
-	Token  string
-	Invite string
-	Daily  int64
-	Models []string
-	Quotas bool
-	Awake  bool
+	Action  string
+	Relay   string
+	Token   string
+	Invite  string
+	Daily   int64
+	Models  []string
+	Quotas  bool
+	Awake   bool
+	Details bool
 }
 
 func magpie(input string, args ...string) (string, error) {
@@ -205,7 +206,7 @@ func (d *device) bind() error {
 
 func (d *device) runCommand(c command) (any, error) {
 	if c.Action == "catalog" {
-		return d.catalog()
+		return d.catalog(c.Details)
 	}
 	if c.Action == "status" {
 		return d.status(), nil

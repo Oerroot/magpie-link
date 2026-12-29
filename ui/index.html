@@ -9,175 +9,264 @@
     <script src="./app.js" defer></script>
   </head>
   <body>
+    <svg aria-hidden="true" class="symbols" xmlns="http://www.w3.org/2000/svg">
+      <symbol id="desktop" viewBox="0 0 24 24">
+        <rect x="2" y="3.5" width="20" height="14" rx="2" />
+        <path d="M8 21h8m-4-3.5V21" />
+      </symbol>
+      <symbol id="laptop" viewBox="0 0 24 24">
+        <rect x="4" y="4.5" width="16" height="12" rx="1.5" />
+        <path d="M4 16.5 1.5 20h21L20 16.5" />
+      </symbol>
+      <symbol id="group" viewBox="0 0 24 24">
+        <rect x="3" y="3" width="7" height="7" rx="1.5" />
+        <rect x="14" y="3" width="7" height="7" rx="1.5" />
+        <rect x="3" y="14" width="7" height="7" rx="1.5" />
+        <rect x="14" y="14" width="7" height="7" rx="1.5" />
+      </symbol>
+      <symbol id="box" viewBox="0 0 24 24">
+        <path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10" />
+      </symbol>
+      <symbol id="ticket" viewBox="0 0 24 24">
+        <rect x="2" y="5" width="20" height="14" rx="2" />
+        <path d="m3 6 9 7 9-7" />
+      </symbol>
+      <symbol id="close" viewBox="0 0 24 24">
+        <path d="m6 6 12 12M6 18 18 6" />
+      </symbol>
+    </svg>
     <main>
-      <header>
-        <div>
-          <h1>设备互联</h1>
-          <p id="intro">将公司电脑的模型接入家里的 Magpie</p>
-        </div>
-        <span id="phase" role="status">正在读取</span>
-      </header>
-      <section class="path" aria-label="连接状态">
-        <div>
-          <svg viewBox="0 0 32 32">
-            <rect x="3" y="5" width="26" height="18" rx="3" />
-            <path d="M12 28h8m-4-5v5" /></svg
-          ><b>公司电脑</b><small id="office">提供模型</small>
-        </div>
-        <i id="first"></i>
-        <div>
-          <svg viewBox="0 0 32 32">
-            <path d="M9 24a6 6 0 0 1-1-12 9 9 0 0 1 17 2 5 5 0 0 1-1 10Z" />
-            <path d="M13 16h6l-2-2m2 6h-6l2 2" /></svg
-          ><b>加密中继</b><small id="relay">转发密文</small>
-        </div>
-        <i id="second"></i>
-        <div>
-          <svg viewBox="0 0 32 32">
-            <rect x="5" y="6" width="22" height="16" rx="2" />
-            <path d="M5 22l-3 4h28l-3-4M13 26h6" /></svg
-          ><b>家里电脑</b><small id="home">使用模型</small>
-        </div>
-      </section>
-      <div id="message" role="alert" hidden></div>
+      <h1 class="sr">设备互联</h1>
+      <div id="message" role="status" hidden></div>
+      <p id="loading">正在读取设备状态…</p>
       <div id="setup" hidden>
-        <section>
-          <h2>在公司电脑上创建邀请</h2>
-          <p>
-            首次配置需要中继地址和接入凭据。生成邀请后，保持此电脑开机并运行
-            Magpie。
-          </p>
-          <form id="create">
-            <label
+        <div class="heading">
+          <h2>本机用途</h2>
+          <div class="segment" role="group" aria-label="本机用途">
+            <button id="use" aria-pressed="true">使用模型</button>
+            <button id="share" aria-pressed="false">共享模型</button>
+          </div>
+        </div>
+        <form id="join">
+          <section class="panel">
+            <div class="row">
+              <span class="tile"
+                ><svg><use href="#laptop" /></svg
+              ></span>
+              <div class="fill">
+                <h3>连接公司电脑</h3>
+                <p>导入邀请后，Magpie 会自动添加「公司电脑」供应商。</p>
+              </div>
+              <button type="button" id="import">导入文件</button
+              ><input type="file" accept=".txt" id="file" hidden />
+            </div>
+            <div class="stack">
+              <label for="invite">配对邀请</label
+              ><textarea
+                name="invite"
+                id="invite"
+                spellcheck="false"
+                autocomplete="off"
+                placeholder="粘贴以 ML1. 开头的邀请，或导入 Magpie-Link.txt"
+                rows="4"
+                required
+              ></textarea>
+            </div>
+          </section>
+          <div class="footer">
+            <button class="primary">连接公司电脑</button>
+          </div>
+        </form>
+        <form id="create" hidden autocomplete="off">
+          <section class="panel">
+            <div class="row">
+              <span class="tile"
+                ><svg><use href="#desktop" /></svg
+              ></span>
+              <div>
+                <h3>在这台电脑上共享模型</h3>
+                <p>配对后，家里的电脑可通过中继使用下方选定的模型。</p>
+              </div>
+            </div>
+            <label class="row"
               >中继地址<input
+                class="wide mono"
                 required
                 type="url"
                 name="relay"
                 placeholder="wss://link.example.com/ws"
-            /></label>
-            <label
-              >中继接入凭据<input
-                required
-                name="token"
-                type="password"
-                minlength="32"
-                autocomplete="off"
-                placeholder="由中继管理员提供"
-            /></label>
-            <div id="initialRules"></div>
-            <p class="hint">
-              将启用 Magpie
-              隧道请求，创建仅供模型调用的网关密钥。局域网共享设置保持原样。
-            </p>
-            <button class="primary">生成一次性邀请</button>
-          </form>
-        </section>
-        <section>
-          <h2>在家里电脑上接入</h2>
-          <p>
-            粘贴公司电脑生成的邀请，配对后会自动添加远程供应商「公司电脑」。
-          </p>
-          <form id="join">
-            <label
-              >配对邀请<textarea
-                name="invite"
-                rows="5"
-                placeholder="ML1.…"
-                required
                 spellcheck="false"
-              ></textarea>
-            </label>
-            <div class="row">
-              <button class="primary">连接公司电脑</button
-              ><button type="button" id="import">导入文件</button
-              ><input hidden type="file" accept=".txt" id="file" />
-            </div>
-          </form>
-        </section>
+            /></label>
+            <label class="row"
+              >接入凭据<input
+                class="wide"
+                type="password"
+                name="token"
+                placeholder="由中继管理员提供"
+                autocomplete="off"
+                minlength="32"
+                required
+            /></label>
+          </section>
+          <div id="initialRules"></div>
+          <div class="footer">
+            <p>将启用本机隧道请求并创建专用网关密钥。邀请在 24 小时内有效。</p>
+            <button class="primary">生成一次性邀请</button>
+          </div>
+        </form>
       </div>
       <div id="configured" hidden>
-        <section>
-          <div class="row between">
-            <h2 id="session">设备状态</h2>
-            <span id="activity"></span>
-          </div>
-          <p id="detail"></p>
+        <section class="panel" aria-label="连接状态">
           <div class="row">
-            <button id="pause"></button
-            ><button id="available" hidden>查看模型</button
-            ><button id="refresh" hidden>刷新模型</button
-            ><button id="show" hidden>查看邀请</button>
-            <button class="danger" id="reset">解除配对</button>
-          </div>
-          <div id="invitation" hidden>
-            <label
-              >一次性邀请<textarea
-                readonly
-                spellcheck="false"
-                id="code"
-                rows="3"
-              ></textarea>
-            </label>
-            <p>仅交给自己的设备。成功配对后邀请自动作废。</p>
-            <div class="row">
-              <button class="primary" id="copy">复制邀请</button
-              ><button id="download">保存为文件</button
-              ><button id="hide">收起</button>
+            <span class="tile"
+              ><svg><use id="localIcon" href="#desktop" /></svg
+            ></span>
+            <div class="fill">
+              <div class="line">
+                <h2 id="local"></h2>
+                <span id="phase" role="status"></span>
+              </div>
+              <p>加密中继 <code id="relay"></code></p>
             </div>
+            <button id="pause"></button>
+          </div>
+          <div class="row">
+            <span class="tile"
+              ><svg><use id="peerIcon" href="#laptop" /></svg
+            ></span>
+            <div class="fill">
+              <div class="line">
+                <h2 id="peer"></h2>
+                <span id="connection"></span>
+              </div>
+              <p id="detail"></p>
+            </div>
+            <button id="show" class="primary" hidden>
+              <svg><use href="#ticket" /></svg>查看邀请
+            </button>
+            <button id="refresh" hidden>刷新模型</button>
           </div>
         </section>
-        <section id="permissions" hidden>
-          <h2>共享范围</h2>
-          <form id="policy">
-            <div id="rules"></div>
-            <button class="primary">保存共享设置</button>
-          </form>
+        <form id="policy" hidden>
+          <div id="rules"></div>
+          <div class="footer" id="changes" hidden>
+            <p>保存后会重新连接。</p>
+            <button type="button" id="undo">取消</button
+            ><button class="primary">保存共享设置</button>
+          </div>
+        </form>
+        <section id="remote" hidden>
+          <div class="heading">
+            <h2>可用模型 <span id="remoteCount"></span></h2>
+            <input
+              type="search"
+              placeholder="筛选模型或路由组"
+              aria-label="筛选可用模型"
+              id="filter"
+            />
+          </div>
+          <div class="panel" id="remoteModels"></div>
         </section>
+        <div class="bottom">
+          <button id="reset" class="quiet danger"></button>
+        </div>
       </div>
     </main>
     <template id="controls">
-      <label
-        >可用模型<input
-          name="models"
-          placeholder="留空共享全部模型"
-          autocomplete="off"
-      /></label>
-      <p class="hint">用逗号分隔模型或路由组，例如 codex/*, group/work</p>
-      <button class="pick" type="button">从本机选择模型</button>
-      <label
-        >每日 Token 上限<input
-          type="number"
-          name="daily"
-          min="0"
-          max="1000000000000"
-          placeholder="留空不限量"
-      /></label>
-      <label class="check"
-        ><input type="checkbox" name="quotas" />允许查看供应商剩余额度</label
-      >
-      <label class="check"
-        ><input type="checkbox" name="awake" />共享时防止 Windows
-        自动休眠</label
-      >
+      <div class="heading">
+        <h2>共享模型 <span class="count"></span></h2>
+        <button class="pick quiet" type="button">选择模型</button>
+      </div>
+      <div class="panel models"></div>
+      <input name="models" type="hidden" />
+      <div class="heading"><h2>共享设置</h2></div>
+      <section class="panel">
+        <label class="row"
+          >每日 Token 上限<input
+            type="number"
+            name="daily"
+            min="0"
+            max="1000000000000"
+            placeholder="不限量"
+        /></label>
+        <label class="row"
+          >允许家庭设备查看供应商剩余额度<input
+            type="checkbox"
+            role="switch"
+            name="quotas"
+        /></label>
+        <label class="row"
+          >共享期间防止本机自动休眠<input
+            type="checkbox"
+            role="switch"
+            name="awake"
+        /></label>
+      </section>
     </template>
-    <dialog id="catalog">
+    <dialog id="catalog" aria-labelledby="catalogTitle">
       <form id="selection">
-        <h2>可用模型</h2>
-        <input type="search" placeholder="搜索模型" id="search" />
-        <div id="list"></div>
-        <div class="row">
-          <button id="apply" class="primary">使用所选模型</button
-          ><button id="cancel" type="button">关闭</button>
+        <div class="line">
+          <h2 id="catalogTitle">选择共享模型</h2>
+          <button id="cancel" aria-label="关闭" class="quiet" type="button">
+            <svg><use href="#close" /></svg>
+          </button>
+        </div>
+        <label class="row"
+          >共享全部模型，包括以后新增的模型<input
+            id="all"
+            type="checkbox"
+            role="switch"
+        /></label>
+        <fieldset id="limited">
+          <input
+            type="search"
+            placeholder="搜索模型或路由组"
+            id="search"
+            aria-label="搜索模型或路由组"
+          />
+          <div id="list"></div>
+          <label for="manual">其他模型或规则</label>
+          <input
+            id="manual"
+            placeholder="用逗号分隔，例如 codex/*, group/work"
+            spellcheck="false"
+            autocomplete="off"
+          />
+        </fieldset>
+        <div class="footer">
+          <p id="summary"></p>
+          <button id="apply" class="primary">确定</button>
         </div>
       </form>
     </dialog>
-    <dialog id="confirm">
+    <dialog id="invitation" aria-labelledby="inviteTitle">
+      <div class="line">
+        <h2 id="inviteTitle">一次性邀请</h2>
+        <button id="hide" class="quiet" aria-label="关闭">
+          <svg><use href="#close" /></svg>
+        </button>
+      </div>
+      <p>在家里电脑的「设备互联」中导入，配对后邀请自动失效。</p>
+      <textarea
+        readonly
+        id="code"
+        spellcheck="false"
+        rows="4"
+        aria-label="一次性邀请"
+      ></textarea>
+      <div class="footer">
+        <p id="copyState" role="status"></p>
+        <button id="download">保存为文件</button
+        ><button class="primary" id="copy">复制邀请</button>
+      </div>
+    </dialog>
+    <dialog id="confirm" aria-labelledby="question">
       <form method="dialog">
         <h2 id="question"></h2>
         <p id="effect"></p>
-        <div class="row">
-          <button value="cancel">取消</button
-          ><button value="ok" class="danger">确认解除</button>
+        <div class="footer">
+          <button value="cancel" autofocus>取消</button
+          ><button value="ok" id="confirmReset" class="danger"></button>
         </div>
       </form>
     </dialog>

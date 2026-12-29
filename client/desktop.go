@@ -28,7 +28,13 @@ func (d *device) keepAwake(ctx context.Context) {
 	}
 }
 
-func (d *device) catalog() ([]string, error) {
+type catalogModel struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	DisplayName string `json:"display_name,omitempty"`
+}
+
+func (d *device) catalog(details bool) (any, error) {
 	s := d.snapshot()
 	endpoint, key := d.gateway, os.Getenv("MAGPIE_LOCAL_KEY")
 	if s.Role == home {
@@ -47,16 +53,27 @@ func (d *device) catalog() ([]string, error) {
 		return nil, errors.New("模型列表暂不可用，请检查连接")
 	}
 	defer res.Body.Close()
-	var data struct{ Data []struct{ ID string } }
+	var data struct{ Data []catalogModel }
 	if res.StatusCode != 200 || json.NewDecoder(io.LimitReader(res.Body, 8<<20)).Decode(&data) != nil {
 		return nil, errors.New("读取模型失败，请检查网关权限")
 	}
 	ids := []string{}
+	models := make(map[string]catalogModel)
 	for _, entry := range data.Data {
 		if modelID.MatchString(entry.ID) {
-			ids = append(ids, entry.ID)
+			if _, exists := models[entry.ID]; !exists {
+				ids = append(ids, entry.ID)
+				models[entry.ID] = entry
+			}
 		}
 	}
 	slices.Sort(ids)
-	return slices.Compact(ids), nil
+	if !details {
+		return ids, nil
+	}
+	items := make([]catalogModel, 0, len(ids))
+	for _, id := range ids {
+		items = append(items, models[id])
+	}
+	return items, nil
 }

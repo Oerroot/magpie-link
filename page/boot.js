@@ -11,8 +11,8 @@
   const isZh = String(navigator.language || "zh")
     .toLowerCase()
     .startsWith("zh");
-  document.title = "Magpie Link";
-  say(isZh ? "正在打开设备互联面板…" : "Opening the device panel…");
+  document.title = isZh ? "设备互联" : "Device Link";
+  say(isZh ? "正在读取设备状态…" : "Loading device status…");
 
   let lang = isZh ? "zh" : "en";
   let theme = "";
@@ -61,7 +61,6 @@
 
   const go = document.getElementById("go");
   if (go) go.setAttribute("content", `0;url=${target}`);
-  say(isZh ? "面板已就绪，正在打开…" : "Panel is ready, opening…");
   try {
     location.replace(target);
   } catch {}
