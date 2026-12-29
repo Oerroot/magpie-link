@@ -57,8 +57,8 @@
                 ><svg><use href="#laptop" /></svg
               ></span>
               <div class="fill">
-                <h3>连接公司电脑</h3>
-                <p>导入邀请后，Magpie 会自动添加「公司电脑」供应商。</p>
+                <h3>导入邀请</h3>
+                <p>配对成功后，可在「Magpie Link」下选择模型。</p>
               </div>
               <button type="button" id="import">导入文件</button
               ><input type="file" accept=".txt" id="file" hidden />
@@ -78,7 +78,7 @@
           </section>
           <div class="footer">
             <button type="button" id="connect" class="primary">
-              连接公司电脑
+              连接设备
             </button>
           </div>
         </form>
@@ -89,8 +89,8 @@
                 ><svg><use href="#desktop" /></svg
               ></span>
               <div>
-                <h3>在这台电脑上共享模型</h3>
-                <p>配对后，家里的电脑可通过中继使用下方选定的模型。</p>
+                <h3>共享本机模型</h3>
+                <p>配对后，远程设备可使用下方选定的模型。</p>
               </div>
             </div>
             <label class="row"
@@ -143,7 +143,7 @@
             ></span>
             <div class="fill">
               <div class="line">
-                <h2 id="peer"></h2>
+                <h2>远程设备</h2>
                 <span id="connection"></span>
               </div>
               <p id="detail"></p>
@@ -199,7 +199,7 @@
             placeholder="不限量"
         /></label>
         <label class="row"
-          >允许家庭设备查看供应商剩余额度<input
+          >允许远程设备查看供应商剩余额度<input
             type="checkbox"
             role="switch"
             name="quotas"
@@ -248,7 +248,7 @@
           <svg><use href="#close" /></svg>
         </button>
       </div>
-      <p>在家里电脑的「设备互联」中导入，配对后邀请自动失效。</p>
+      <p>在另一台设备上打开「设备互联」，选择「使用模型」并导入邀请。配对成功后邀请失效。</p>
       <textarea
         readonly
         id="code"

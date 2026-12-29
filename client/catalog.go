@@ -101,7 +101,7 @@ func (d *device) addSharedModels(res *http.Response, rules []string) error {
 	var entries []json.RawMessage
 	defer res.Body.Close()
 	if json.NewDecoder(io.LimitReader(res.Body, 8<<20)).Decode(&page) != nil || json.Unmarshal(page["data"], &entries) != nil {
-		return errors.New("公司电脑返回的模型列表无效")
+		return errors.New("共享端返回的模型列表无效")
 	}
 	seen := make(map[string]bool)
 	native := entries

@@ -177,30 +177,34 @@ func (d *device) status() any {
 	return map[string]any{"phase": d.phase, "role": s.Role, "paired": len(s.Peer) > 0 && s.Secret == "", "paused": s.Paused, "expires": s.Expires, "relay": s.Relay, "provider": s.Provider, "bound": s.Bound, "models": s.Models, "daily": s.Daily, "quotas": s.Quotas, "awake": s.Awake, "latency": d.latency, "active": d.busy, "notice": d.notice, "catalogRevision": d.catalogRevision}
 }
 
-func (d *device) ownedProvider(s state) (bool, []string, error) {
+const providerName = "Magpie Link"
+
+type linkedProvider struct {
+	ID, Key, Preset, Chat, Name string
+	Models                      []string
+}
+
+func (d *device) ownedProvider(s state) (*linkedProvider, error) {
 	b, err := os.ReadFile(d.providersPath())
 	if os.IsNotExist(err) {
-		return false, nil, nil
+		return nil, nil
 	}
 	var saved struct {
-		Providers []struct {
-			ID, Key, Preset, Chat string
-			Models                []string
-		}
+		Providers []linkedProvider
 	}
 	if err != nil || json.Unmarshal(b, &saved) != nil {
-		return false, nil, errors.New("无法读取供应商列表")
+		return nil, errors.New("无法读取供应商列表")
 	}
 	for _, p := range saved.Providers {
 		if p.ID != s.Provider {
 			continue
 		}
 		if p.Preset != "remote-magpie" || !same(p.Key, s.Key) || p.Chat != d.api+"/v1" {
-			return false, nil, errors.New("供应商配置已被修改，请在 Magpie 供应商页检查")
+			return nil, errors.New("供应商配置已被修改，请在 Magpie 供应商页检查")
 		}
-		return true, p.Models, nil
+		return &p, nil
 	}
-	return false, nil, nil
+	return nil, nil
 }
 
 func (d *device) bind(force bool) error {
@@ -210,7 +214,7 @@ func (d *device) bind(force bool) error {
 	if s.Role != home || s.Secret != "" || s.Paused || conn == nil {
 		return errors.New("设备尚未配对")
 	}
-	exists, current, err := d.ownedProvider(s)
+	provider, err := d.ownedProvider(s)
 	if err != nil {
 		return err
 	}
@@ -220,12 +224,19 @@ func (d *device) bind(force bool) error {
 		return err
 	}
 	ids := modelIDs(items)
-	slices.Sort(current)
-	if force || !exists || !slices.Equal(ids, current) {
-		if exists {
+	if provider != nil {
+		if provider.Name == "公司电脑" && strings.HasPrefix(s.Provider, "office-") {
+			if _, err = d.cli("", "provider", "set", s.Provider, "name="+providerName); err != nil {
+				return errors.New("供应商名称更新失败，请点「刷新模型」重试")
+			}
+		}
+		slices.Sort(provider.Models)
+	}
+	if force || provider == nil || !slices.Equal(ids, provider.Models) {
+		if provider != nil {
 			_, err = d.cli("", "provider", "refresh", s.Provider)
 		} else {
-			_, err = d.cli(s.Key+"\n", "provider", "add", "remote-magpie", "-", "url="+d.api, "id="+s.Provider, "name=公司电脑")
+			_, err = d.cli(s.Key+"\n", "provider", "add", "remote-magpie", "-", "url="+d.api, "id="+s.Provider, "name="+providerName)
 		}
 		if err != nil {
 			return err
@@ -234,7 +245,7 @@ func (d *device) bind(force bool) error {
 			ids = []string{"none"}
 		}
 		if _, err = d.cli("", append([]string{"provider", "models", s.Provider}, ids...)...); err != nil {
-			return errors.New("家庭端模型同步失败，请点「刷新模型」重试")
+			return errors.New("模型同步失败，请点「刷新模型」重试")
 		}
 	}
 	d.mu.Lock()
@@ -304,7 +315,7 @@ func (d *device) runCommand(c command) (any, error) {
 		}
 		if c.Action == "policy" {
 			if s.Role != office {
-				return nil, errors.New("请在公司电脑设置权限")
+				return nil, errors.New("请在共享端设置权限")
 			}
 			if err := c.validate(); err != nil {
 				return nil, err
@@ -357,11 +368,11 @@ func (d *device) runCommand(c command) (any, error) {
 				}
 			}
 		} else {
-			exists, _, err := d.ownedProvider(s)
+			provider, err := d.ownedProvider(s)
 			if err != nil {
 				return nil, err
 			}
-			if exists {
+			if provider != nil {
 				if _, err = d.cli("", "provider", "rm", s.Provider); err != nil {
 					return nil, err
 				}

@@ -218,6 +218,8 @@ test.skipIf(!exe)(
       expect(keys()[0].limit.tokens).toBe(150000);
       const p = providers()[0];
       expect(p.preset).toBe("remote-magpie");
+      expect(p.name).toBe("Magpie Link");
+      expect(p.id).toMatch(/^link-[a-f0-9]{8}$/);
       expect(p.key === keys()[0].secret).toBeFalse();
       const headers = {
         Authorization: "Bearer " + p.key,
@@ -246,7 +248,7 @@ test.skipIf(!exe)(
           fetch("http://" + home.MAGPIE_ADDR + "/v1/models")
             .then((r) => r.ok)
             .catch(() => false),
-        "家里网关未启动",
+        "使用端网关未启动",
       );
       const chat = async (model) =>
         fetch("http://" + home.MAGPIE_ADDR + "/v1/chat/completions", {
@@ -281,7 +283,7 @@ test.skipIf(!exe)(
           s.phase === "online" &&
           (await list(home)).includes(p.id + "/demo/second")
         );
-      }, "家庭端未自动同步新选择");
+      }, "使用端未自动同步新选择");
       expect(await b("catalog")).toEqual(["demo/second"]);
       expect(await list(home)).toEqual([p.id + "/demo/second"]);
       expect((await chat("demo/second")).status).toBe(200);

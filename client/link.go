@@ -303,7 +303,7 @@ func (d *device) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if cc == nil {
-		http.Error(w, "公司电脑未连接", 503)
+		http.Error(w, "共享端未连接", 503)
 		return
 	}
 	d.forward(w, r, "https://office.link.invalid", state{}, cc)

@@ -1,6 +1,6 @@
 {
   "name": "oerroot-magpie-link",
-  "version": "0.3.0-dev.6",
+  "version": "0.3.0-dev.7",
   "description": "在两台 Magpie 之间配对设备并共享模型",
   "type": "module",
   "main": "./index.mjs",
@@ -41,8 +41,8 @@
   "magpie": {
     "name": "设备互联",
     "summary": {
-      "zh": "一次配对，在家使用公司电脑授权的模型与路由组。",
-      "en": "Connect a home device to the models on your office Magpie."
+      "zh": "在两台设备之间共享模型和路由组。",
+      "en": "Share models and routing groups between two devices."
     },
     "page": {
       "title": "Device Link",

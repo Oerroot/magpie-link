@@ -113,15 +113,15 @@ func join(raw string) (state, error) {
 		return state{}, errors.New("邀请格式无效")
 	}
 	if time.Now().Unix() >= i.Expires {
-		return state{}, errors.New("邀请已过期，请在公司电脑重新生成")
+		return state{}, errors.New("邀请已过期，请在共享端重新生成")
 	}
 	cert, err := x509.ParseCertificate(i.Certificate)
 	if err != nil || cert.VerifyHostname("office.link.invalid") != nil || time.Now().After(cert.NotAfter) || time.Now().Before(cert.NotBefore) {
-		return state{}, errors.New("邀请缺少有效的公司设备证书")
+		return state{}, errors.New("邀请中的设备证书无效")
 	}
 	s, err := identity(home)
 	s.Relay, s.Channel, s.Peer, s.Secret, s.Expires = i.Relay, i.Channel, i.Certificate, i.Secret, i.Expires
-	s.Provider = "office-" + randomID()[:8]
+	s.Provider = "link-" + randomID()[:8]
 	return s, err
 }
 

@@ -14,7 +14,7 @@ const hints = {
   identity: "请检查邀请是否已使用、设备是否被撤销，以及两边的系统时间。",
   offline:
     "请确认另一台电脑开机且 Magpie 正在运行。连接恢复后，可重新发起未完成的请求。",
-  expired: "请解除当前配置，在公司电脑重新生成邀请。",
+  expired: "请解除当前配置，在共享端重新生成邀请。",
   paused: "已停止转发，恢复连接后可继续使用。",
 };
 let state = {},
@@ -187,7 +187,7 @@ function renderRemote() {
   el("remoteCount").textContent = directory.size || "";
   el("remoteModels").replaceChildren(
     ...modelSections(directory.keys()),
-    empty(directory.size ? "没有匹配的模型" : "公司电脑暂无可用模型"),
+    empty(directory.size ? "没有匹配的模型" : "暂无可用的共享模型"),
   );
   filterRows(el("remoteModels"), el("filter"));
 }
@@ -251,8 +251,7 @@ function render(s, force = false) {
     if (switched) renderRules(el("create"));
     return;
   }
-  el("local").textContent = local ? "公司电脑（本机）" : "家里电脑（本机）";
-  el("peer").textContent = local ? "家里电脑" : "公司电脑";
+  el("local").textContent = local ? "本机（共享端）" : "本机（使用端）";
   el("localIcon").setAttribute("href", local ? "#desktop" : "#laptop");
   el("peerIcon").setAttribute("href", local ? "#laptop" : "#desktop");
   el("relay").textContent = new URL(s.relay).host;
@@ -295,14 +294,14 @@ function render(s, force = false) {
     (canInvite
       ? "请在 " +
         new Date(s.expires * 1000).toLocaleString("zh-CN", { hour12: false }) +
-        " 前在家里电脑导入邀请。"
+        " 前在另一台设备上导入邀请。"
       : online
         ? !local && !s.bound
-          ? "正在添加「公司电脑」供应商…"
+          ? "正在添加「Magpie Link」供应商…"
           : activity
         : local
-          ? "等待家里电脑连接。"
-          : "正在连接公司电脑…");
+          ? "等待远程设备连接。"
+          : "正在连接远程设备…");
   el("pause").textContent = s.paused ? "恢复连接" : "暂停连接";
   el("refresh").hidden = local || !online || (!s.bound && !s.notice);
   el("show").hidden = !canInvite;
@@ -496,11 +495,11 @@ el("file").onchange = async (e) => {
 el("reset").onclick = () => {
   const local = state.role === "office";
   el("question").textContent = local
-    ? "撤销家庭设备的授权？"
-    : "解除与公司电脑的配对？";
+    ? "撤销远程设备的授权？"
+    : "解除与远程设备的配对？";
   el("effect").textContent = local
     ? "当前连接会中断，专用密钥和邀请将失效。其他账号保持不变。"
-    : "将移除此插件添加的供应商。重新配对前，请在公司电脑撤销旧授权。";
+    : "将移除此插件添加的供应商。重新配对前，请在共享端撤销旧授权。";
   el("confirmReset").textContent = local ? "撤销授权" : "解除配对";
   el("confirm").showModal();
 };

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 )
@@ -155,5 +156,26 @@ func TestReconnectUnchangedProvider(t *testing.T) {
 	}
 	if err := d.bind(true); err != nil || calls != 2 {
 		t.Fatal(calls, err)
+	}
+	for _, name := range []string{"自定义名称", "Magpie Link", "公司电脑"} {
+		data := strings.Replace(saved, `"preset":`, `"name":"`+name+`","preset":`, 1)
+		if err := os.WriteFile(d.providersPath(), []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+		var commands []string
+		d.cli = func(_ string, args ...string) (string, error) {
+			commands = append(commands, strings.Join(args, " "))
+			return "", nil
+		}
+		if err := d.bind(false); err != nil {
+			t.Fatal(err)
+		}
+		var want []string
+		if name == "公司电脑" {
+			want = []string{"provider set office-test name=Magpie Link"}
+		}
+		if !slices.Equal(commands, want) {
+			t.Fatalf("%s: got %v, want %v", name, commands, want)
+		}
 	}
 }
