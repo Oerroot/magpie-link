@@ -26,11 +26,13 @@ type invitation struct {
 	Channel     string
 	Secret      string
 	Certificate []byte
+	RelayCert   []byte `json:",omitempty"`
 	Expires     int64
 }
 
 type state struct {
 	Role          string
+	RelayCert     []byte `json:",omitempty"`
 	Relay         string
 	Token         string
 	Channel       string
@@ -83,7 +85,7 @@ func (s state) invite() string {
 	if s.Role != office || s.Secret == "" || time.Now().Unix() >= s.Expires {
 		return ""
 	}
-	b, _ := json.Marshal(invitation{s.Relay, s.Channel, s.Secret, s.Cert, s.Expires})
+	b, _ := json.Marshal(invitation{Relay: s.Relay, Channel: s.Channel, Secret: s.Secret, Certificate: s.Cert, RelayCert: s.RelayCert, Expires: s.Expires})
 	return "ML1." + base64.RawURLEncoding.EncodeToString(b)
 }
 
@@ -119,7 +121,13 @@ func join(raw string) (state, error) {
 	if err != nil || cert.VerifyHostname("office.link.invalid") != nil || time.Now().After(cert.NotAfter) || time.Now().Before(cert.NotBefore) {
 		return state{}, errors.New("邀请中的设备证书无效")
 	}
+	if len(i.RelayCert) > 0 {
+		if _, err := relayPool(i.Relay, i.RelayCert); err != nil {
+			return state{}, err
+		}
+	}
 	s, err := identity(home)
+	s.RelayCert = i.RelayCert
 	s.Relay, s.Channel, s.Peer, s.Secret, s.Expires = i.Relay, i.Channel, i.Certificate, i.Secret, i.Expires
 	s.Provider = "link-" + randomID()[:8]
 	return s, err

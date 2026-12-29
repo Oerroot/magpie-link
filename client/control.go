@@ -21,6 +21,7 @@ import (
 
 type command struct {
 	Action   string
+	RelayPEM string
 	Relay    string
 	Token    string
 	Invite   string
@@ -122,6 +123,14 @@ func (d *device) create(c command) (any, error) {
 		return nil, err
 	}
 	s.Relay, s.Token, s.Channel, s.Secret = c.Relay, c.Token, randomID(), randomID()
+	if c.RelayPEM != "" {
+		s.RelayCert = []byte(c.RelayPEM)
+		if _, err = relayPool(s.Relay, s.RelayCert); err != nil {
+			return nil, err
+		}
+	} else if dir := os.Getenv("LINK_BUNDLE"); filepath.IsAbs(dir) {
+		s.RelayCert = bundledCertificate(dir, s.Relay)
+	}
 	s.Expires = time.Now().Add(24 * time.Hour).Unix()
 	s.Awake = c.Awake
 	s.Daily, s.Models, s.Quotas = c.Daily, c.Models, c.Quotas
@@ -288,12 +297,32 @@ func (d *device) runCommand(c command) (any, error) {
 		if err != nil {
 			return nil, err
 		}
+		if len(next.RelayCert) == 0 {
+			next.RelayCert = legacyCertificate(d.path, next.Relay)
+		}
 		return nil, d.replace(next)
 	}
 	if s.Role == "" {
 		return nil, errors.New("请先配对设备")
 	}
 	switch c.Action {
+	case "certificate":
+		data := []byte(c.RelayPEM)
+		if _, err := relayPool(s.Relay, data); err != nil {
+			return nil, err
+		}
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		if d.busy != 0 || d.phase != "certificate" && d.phase != "relay" {
+			return nil, errors.New("请在中继连接失败时导入证书")
+		}
+		next := d.s
+		next.RelayCert = data
+		if err := d.commitLocked(next); err != nil {
+			return nil, err
+		}
+		d.restartLocked()
+		return nil, nil
 	case "refresh":
 		return nil, d.bind(true)
 	case "export":
@@ -448,7 +477,7 @@ func start() error {
 		return errors.New("本地转发端口已被占用")
 	}
 	defer listener.Close()
-	s, err := load(path)
+	s, err := loadDevice(path)
 	if err != nil {
 		return errors.New("无法读取本机设备身份")
 	}

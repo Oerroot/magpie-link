@@ -9,6 +9,7 @@ for (const id of ["initialRules", "rules"])
   el(id).append(el("controls").content.cloneNode(true));
 
 const hints = {
+  certificate: "请检查中继证书与系统时间。",
   relay: "检查中继地址与网络，恢复后将自动重连。",
   denied: "请核对中继接入凭据，解除后重新配置。",
   identity: "请检查邀请是否已使用、设备是否被撤销，以及两边的系统时间。",
@@ -267,6 +268,7 @@ function render(s, force = false) {
         paused: "已暂停",
         connecting: "正在连接",
         relay: "中继不可达",
+        certificate: "中继证书验证失败",
         denied: "中继拒绝连接",
         expired: "邀请已过期",
         identity: "设备验证失败",
@@ -304,6 +306,8 @@ function render(s, force = false) {
           : "正在连接远程设备…");
   el("pause").textContent = s.paused ? "恢复连接" : "暂停连接";
   el("refresh").hidden = local || !online || (!s.bound && !s.notice);
+  el("repair").hidden =
+    !s.relay.startsWith("wss://") || !["certificate", "relay"].includes(s.phase);
   el("show").hidden = !canInvite;
   el("reset").textContent = local ? "撤销授权" : "解除配对";
   policy.hidden = !local;
@@ -367,6 +371,7 @@ async function run(data, message) {
     result = await request(data);
     if (data.action === "create" || data.action === "join") {
       el("create").reset();
+      clearCertificate();
       el("create").elements.models.value = "";
       el("join").reset();
     }
@@ -423,6 +428,38 @@ bindAction("connect", () => {
     "已导入邀请，正在连接",
   );
 });
+let relayPEM = "";
+const certHint = el("certName").textContent;
+function clearCertificate() {
+  relayPEM = "";
+  el("certName").textContent = certHint;
+  el("pickCert").textContent = "选择证书";
+}
+async function readCertificate(input) {
+  const file = input.files[0];
+  input.value = "";
+  if (!file) return;
+  try {
+    if (file.size > 8192) throw Error();
+    const pem = (await file.text()).trim();
+    if (!/^-----BEGIN CERTIFICATE-----[A-Za-z0-9+/=\s]+-----END CERTIFICATE-----$/.test(pem))
+      throw Error();
+    if (input.id === "repairFile") {
+      await run({ action: "certificate", relayPEM: pem }, "已导入证书，正在重连");
+    } else {
+      relayPEM = pem;
+      el("certName").textContent = file.name;
+      el("pickCert").textContent = "移除证书";
+    }
+  } catch {
+    notice("请选择只含一张公钥证书的 PEM 文件");
+  }
+}
+el("pickCert").onclick = () =>
+  relayPEM ? clearCertificate() : el("certFile").click();
+el("repairCert").onclick = () => el("repairFile").click();
+for (const id of ["certFile", "repairFile"])
+  el(id).onchange = () => readCertificate(el(id));
 bindAction("generate", (form) => {
   const f = form.elements;
   if (!f.models.value) return chooseModels(form);
@@ -431,6 +468,7 @@ bindAction("generate", (form) => {
       action: "create",
       relay: f.relay.value.trim(),
       token: f.token.value.trim(),
+      relayPEM,
       ...options(form),
     },
     "邀请已生成",
@@ -485,7 +523,7 @@ el("file").onchange = async (e) => {
   const f = e.target.files[0];
   if (!f) return;
   e.target.value = "";
-  if (f.size > 8192) return notice("请选择正确的邀请文件");
+  if (f.size > 24576) return notice("请选择正确的邀请文件");
   try {
     el("join").elements.invite.value = (await f.text()).trim();
   } catch {

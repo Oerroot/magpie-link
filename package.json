@@ -1,6 +1,6 @@
 {
   "name": "oerroot-magpie-link",
-  "version": "0.3.0-dev.7",
+  "version": "0.3.0-dev.8",
   "description": "在两台 Magpie 之间配对设备并共享模型",
   "type": "module",
   "main": "./index.mjs",
@@ -15,7 +15,7 @@
   ],
   "scripts": {
     "test": "bun test test",
-    "build": "go build -trimpath -o bin/link-client.exe ./client"
+    "build": "pwsh -NoProfile -File ./build.ps1 -ClientOnly"
   },
   "keywords": [
     "magpie",

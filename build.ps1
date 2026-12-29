@@ -1,4 +1,4 @@
-param([switch]$Test, [string]$MagpieExe, [string]$BunExe="bun", [string]$RelayCertificate)
+param([switch]$ClientOnly, [switch]$Test, [string]$MagpieExe, [string]$BunExe="bun", [string]$RelayCertificate)
 $ErrorActionPreference="Stop"
 function Invoke-LinkBuildCommand([string]$Program, [string[]]$Arguments) {
  & $Program @Arguments
@@ -19,7 +19,8 @@ try {
  $env:CGO_ENABLED="0"
  $env:GOOS="windows"
  New-Item bin,dist -ItemType Directory -Force | Out-Null
- Invoke-LinkBuildCommand go @("build","-trimpath","-ldflags","-s -w","-o","bin/link-client.exe","./client")
+ Invoke-LinkBuildCommand go @("build","-trimpath","-buildvcs=false","-ldflags","-s -w","-o","bin/link-client.exe","./client")
+ if($ClientOnly){return}
  if($Test){
   Invoke-LinkBuildCommand go @("vet","./...")
   Invoke-LinkBuildCommand go @("test","-count=1","-timeout","90s","./...")

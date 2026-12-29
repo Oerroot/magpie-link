@@ -112,6 +112,14 @@
                 minlength="32"
                 required
             /></label>
+            <div class="row">
+              <div class="fill">
+                <h3>中继证书</h3>
+                <p id="certName">仅自签名中继需要，公钥证书将随邀请发送。</p>
+              </div>
+              <button type="button" id="pickCert">选择证书</button>
+              <input type="file" id="certFile" accept=".pem,.crt" hidden />
+            </div>
           </section>
           <div id="initialRules"></div>
           <div class="footer">
@@ -152,6 +160,14 @@
               <svg><use href="#ticket" /></svg>查看邀请
             </button>
             <button id="refresh" hidden>刷新模型</button>
+          </div>
+          <div class="row" id="repair" hidden>
+            <div class="fill">
+              <h3>导入中继证书</h3>
+              <p>自签名中继可选用旧插件 bin 目录中的 relay.pem，保留现有配对。</p>
+            </div>
+            <button type="button" id="repairCert">导入证书</button>
+            <input type="file" id="repairFile" accept=".pem,.crt" hidden />
           </div>
         </section>
         <form id="policy" hidden>

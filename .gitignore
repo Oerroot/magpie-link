@@ -3,5 +3,6 @@ node_modules/
 
 .artifacts/
 _local/
-bin/
+/bin/*
+!/bin/link-client.exe
 dist/

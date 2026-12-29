@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/subtle"
 	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"net"
 	"net/http"
@@ -112,12 +113,17 @@ func (d *device) connect(ctx context.Context, s state) string {
 	}
 	dial, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	if err := setRelayTrust(client, s.Relay); err != nil {
-		return "identity"
+	client, err := s.relayClient()
+	if err != nil {
+		return "certificate"
 	}
 	ws, res, err := websocket.Dial(dial, s.Relay, &websocket.DialOptions{HTTPHeader: h, HTTPClient: client})
 	if err != nil {
+		var trust x509.UnknownAuthorityError
+		var cert *tls.CertificateVerificationError
+		if errors.As(err, &trust) || errors.As(err, &cert) {
+			return "certificate"
+		}
 		if res != nil {
 			if res.StatusCode == 403 {
 				return "denied"
