@@ -1,0 +1,50 @@
+name: Windows client
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'client/**'
+      - 'go.mod'
+      - 'go.sum'
+      - 'bin/link-client.exe'
+      - 'build.ps1'
+      - '.github/workflows/windows-client.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-2025
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - name: Build and test the Windows helper
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $env:CGO_ENABLED = "0"
+          go mod download
+          go mod verify
+          go vet ./...
+          go test -count=1 -timeout 120s ./...
+          ./build.ps1 -ClientOnly
+      - name: Publish only the verified helper
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          if (git status --porcelain -- bin/link-client.exe) {
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -- bin/link-client.exe
+            git commit -m "build: 发布 Windows 通信组件" -- bin/link-client.exe
+            git push origin HEAD:refs/heads/main
+          }
