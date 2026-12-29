@@ -4,10 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Magpie Link</title>
-<!-- 落地页：把 Magpie 窗口里的框架导航到插件自己的本机页面服务（默认 127.0.0.1:3427）。
-     magpie web 下优先用 bridge 给出的 magpie.service（由 magpie 服务器反代），
-     桌面窗口没有 service，回退到本机回环地址。-->
-<meta id="go" http-equiv="refresh" content="8;url=http://127.0.0.1:3427/">
+
+<meta id="go" http-equiv="refresh" content="8;url=http://127.0.0.1:3457/">
 <style>
   :root { color-scheme: light dark; }
   html, body { margin: 0; height: 100%; }
@@ -34,7 +32,7 @@
   <div class="box">
     <b>Magpie Link</b>
     <div class="bar"><i></i></div>
-    <span id="msg">正在打开设备互连面板…</span>
+    <span id="msg">正在打开设备互联…</span>
   </div>
   <script src="_magpie/bridge.js"></script>
   <script src="boot.js"></script>

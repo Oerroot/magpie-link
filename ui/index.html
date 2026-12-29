@@ -1,105 +1,185 @@
 <!doctype html>
-<html lang="zh">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="magpie-link-token" content="__MAGPIE_LINK_TOKEN__">
-<title>Magpie Link</title>
-<link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCIgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0Ij4KICA8ZGVmcz4KICAgIDxsaW5lYXJHcmFkaWVudCBpZD0ibWwtYmciIHgxPSIwIiB5MT0iMCIgeDI9IjEiIHkyPSIxIj4KICAgICAgPHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjMmY2ZmVkIi8+CiAgICAgIDxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzFiNGZjNCIvPgogICAgPC9saW5lYXJHcmFkaWVudD4KICA8L2RlZnM+CiAgPHJlY3QgeD0iMiIgeT0iMiIgd2lkdGg9IjYwIiBoZWlnaHQ9IjYwIiByeD0iMTUiIGZpbGw9InVybCgjbWwtYmcpIi8+CiAgPGNpcmNsZSBjeD0iMjEiIGN5PSIzMiIgcj0iOC41IiBmaWxsPSJub25lIiBzdHJva2U9IiNmZmZmZmYiIHN0cm9rZS13aWR0aD0iMy4yIiBvcGFjaXR5PSIwLjk1Ii8+CiAgPGNpcmNsZSBjeD0iNDMiIGN5PSIzMiIgcj0iOC41IiBmaWxsPSJub25lIiBzdHJva2U9IiNmZmZmZmYiIHN0cm9rZS13aWR0aD0iMy4yIiBvcGFjaXR5PSIwLjk1Ii8+CiAgPHBhdGggZD0iTTI5LjUgMzJoNSIgc3Ryb2tlPSIjZmZmZmZmIiBzdHJva2Utd2lkdGg9IjMuMiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+CiAgPGNpcmNsZSBjeD0iMjEiIGN5PSIzMiIgcj0iMi42IiBmaWxsPSIjZmZmZmZmIi8+CiAgPGNpcmNsZSBjeD0iNDMiIGN5PSIzMiIgcj0iMi42IiBmaWxsPSIjZmZmZmZmIi8+Cjwvc3ZnPgo=">
-<link rel="stylesheet" href="style.css">
-<script src="app.js" defer></script>
-</head>
-<body>
-<main class="page">
-  <header class="top">
-    <div class="brand">
-      <div class="logo" aria-hidden="true">
-        <svg viewBox="0 0 64 64" width="36" height="36">
-          <defs>
-            <linearGradient id="ml-logo-bg" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0" stop-color="#3b82f6"/>
-              <stop offset="1" stop-color="#1d4ed8"/>
-            </linearGradient>
-          </defs>
-          <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#ml-logo-bg)"/>
-          <circle cx="21" cy="32" r="8.5" fill="none" stroke="#fff" stroke-width="3.2"/>
-          <circle cx="43" cy="32" r="8.5" fill="none" stroke="#fff" stroke-width="3.2"/>
-          <path d="M29.5 32h5" stroke="#fff" stroke-width="3.2" stroke-linecap="round"/>
-          <circle cx="21" cy="32" r="2.6" fill="#fff"/>
-          <circle cx="43" cy="32" r="2.6" fill="#fff"/>
-        </svg>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="link-token" content="__MAGPIE_LINK_TOKEN__" />
+    <title>设备互联</title>
+    <link rel="stylesheet" href="./style.css" />
+    <script src="./app.js" defer></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div>
+          <h1>设备互联</h1>
+          <p id="intro">将公司电脑的模型接入家里的 Magpie</p>
+        </div>
+        <span id="phase" role="status">正在读取</span>
+      </header>
+      <section class="path" aria-label="连接状态">
+        <div>
+          <svg viewBox="0 0 32 32">
+            <rect x="3" y="5" width="26" height="18" rx="3" />
+            <path d="M12 28h8m-4-5v5" /></svg
+          ><b>公司电脑</b><small id="office">提供模型</small>
+        </div>
+        <i id="first"></i>
+        <div>
+          <svg viewBox="0 0 32 32">
+            <path d="M9 24a6 6 0 0 1-1-12 9 9 0 0 1 17 2 5 5 0 0 1-1 10Z" />
+            <path d="M13 16h6l-2-2m2 6h-6l2 2" /></svg
+          ><b>加密中继</b><small id="relay">转发密文</small>
+        </div>
+        <i id="second"></i>
+        <div>
+          <svg viewBox="0 0 32 32">
+            <rect x="5" y="6" width="22" height="16" rx="2" />
+            <path d="M5 22l-3 4h28l-3-4M13 26h6" /></svg
+          ><b>家里电脑</b><small id="home">使用模型</small>
+        </div>
+      </section>
+      <div id="message" role="alert" hidden></div>
+      <div id="setup" hidden>
+        <section>
+          <h2>在公司电脑上创建邀请</h2>
+          <p>
+            首次配置需要中继地址和接入凭据。生成邀请后，保持此电脑开机并运行
+            Magpie。
+          </p>
+          <form id="create">
+            <label
+              >中继地址<input
+                required
+                type="url"
+                name="relay"
+                placeholder="wss://link.example.com/ws"
+            /></label>
+            <label
+              >中继接入凭据<input
+                required
+                name="token"
+                type="password"
+                minlength="32"
+                autocomplete="off"
+                placeholder="由中继管理员提供"
+            /></label>
+            <div id="initialRules"></div>
+            <p class="hint">
+              将启用 Magpie
+              隧道请求，创建仅供模型调用的网关密钥。局域网共享设置保持原样。
+            </p>
+            <button class="primary">生成一次性邀请</button>
+          </form>
+        </section>
+        <section>
+          <h2>在家里电脑上接入</h2>
+          <p>
+            粘贴公司电脑生成的邀请，配对后会自动添加远程供应商「公司电脑」。
+          </p>
+          <form id="join">
+            <label
+              >配对邀请<textarea
+                name="invite"
+                rows="5"
+                placeholder="ML1.…"
+                required
+                spellcheck="false"
+              ></textarea>
+            </label>
+            <div class="row">
+              <button class="primary">连接公司电脑</button
+              ><button type="button" id="import">导入文件</button
+              ><input hidden type="file" accept=".txt" id="file" />
+            </div>
+          </form>
+        </section>
       </div>
-      <div class="brand-text">
-        <h1>Magpie Link</h1>
-        <p id="subtitle">跨设备 Magpie 网关互连</p>
+      <div id="configured" hidden>
+        <section>
+          <div class="row between">
+            <h2 id="session">设备状态</h2>
+            <span id="activity"></span>
+          </div>
+          <p id="detail"></p>
+          <div class="row">
+            <button id="pause"></button
+            ><button id="available" hidden>查看模型</button
+            ><button id="refresh" hidden>刷新模型</button
+            ><button id="show" hidden>查看邀请</button>
+            <button class="danger" id="reset">解除配对</button>
+          </div>
+          <div id="invitation" hidden>
+            <label
+              >一次性邀请<textarea
+                readonly
+                spellcheck="false"
+                id="code"
+                rows="3"
+              ></textarea>
+            </label>
+            <p>仅交给自己的设备。成功配对后邀请自动作废。</p>
+            <div class="row">
+              <button class="primary" id="copy">复制邀请</button
+              ><button id="download">保存为文件</button
+              ><button id="hide">收起</button>
+            </div>
+          </div>
+        </section>
+        <section id="permissions" hidden>
+          <h2>共享范围</h2>
+          <form id="policy">
+            <div id="rules"></div>
+            <button class="primary">保存共享设置</button>
+          </form>
+        </section>
       </div>
-    </div>
-    <div class="top-right">
-      <span id="poll-state" class="poll-state"><i class="dot"></i><span id="poll-label">实时刷新</span></span>
-      <button id="refresh" class="btn ghost small" type="button">刷新</button>
-    </div>
-  </header>
-
-  <div id="banner" class="banner" role="alert" hidden></div>
-
-  <section class="card status-card" aria-labelledby="status-title">
-    <div class="card-head">
-      <h2 id="status-title">连接状态</h2>
-      <div class="status-pills">
-        <span id="relay-pill" class="pill"><i class="dot"></i><span id="relay-text">检测中…</span></span>
-        <span id="group-chip" class="chip" title="分组名">—</span>
-      </div>
-    </div>
-    <dl class="facts">
-      <div class="fact">
-        <dt id="lbl-self-id">本机设备 ID</dt>
-        <dd><code id="self-id">—</code><button class="mini-copy" data-copy="self" type="button" title="复制设备 ID">复制</button></dd>
-      </div>
-      <div class="fact">
-        <dt id="lbl-relay">中继地址</dt>
-        <dd><code id="relay-url">—</code></dd>
-      </div>
-      <div class="fact">
-        <dt id="lbl-listen">本机映射地址</dt>
-        <dd><code id="listen-url">—</code></dd>
-      </div>
-      <div class="fact fact-wide">
-        <dt id="lbl-key">专用网关密钥</dt>
-        <dd id="key-state">—</dd>
-      </div>
-    </dl>
-    <div id="key-error" class="inline-error" hidden>
-      <span id="key-error-text"></span>
-      <button id="retry-key" class="btn small" type="button">重试</button>
-    </div>
-  </section>
-
-  <section class="devices-section" aria-labelledby="devices-title">
-    <div class="section-head">
-      <div class="section-title">
-        <h2 id="devices-title">同组设备</h2>
-        <span id="online-count" class="badge">0 在线</span>
-      </div>
-    </div>
-    <p id="devices-hint" class="hint">在另一台电脑的 Magpie Link 里填写相同的中继地址和分组名，它就会出现在这里。点击「一键绑定 Provider」即可把它添加为 Remote magpie 供应商。</p>
-    <div id="devices" class="device-list"></div>
-    <div id="empty" class="card empty" hidden>
-      <div class="empty-icon" aria-hidden="true">
-        <svg viewBox="0 0 48 48" width="40" height="40" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <rect x="5" y="9" width="24" height="17" rx="3"/>
-          <rect x="19" y="22" width="24" height="17" rx="3" fill="var(--card)"/>
-          <path d="M26 30.5h10M26 34.5h6"/>
-        </svg>
-      </div>
-      <p id="empty-title" class="empty-title">还没有其他在线设备</p>
-      <p id="empty-desc" class="empty-desc">在另一台电脑安装 Magpie Link，并填写与本机相同的 <code>relayUrl</code> 和 <code>group</code>，配对成功后会自动显示在这里。</p>
-    </div>
-  </section>
-
-  <footer class="foot">
-    <p id="foot-note">一键绑定会在本机 Magpie 的 Providers 中创建 Remote magpie 供应商。专用网关密钥由插件自动在 Magpie 中注册，并只与本分组内的在线设备共享，请勿把分组名告诉不信任的人。</p>
-  </footer>
-</main>
-<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
-</body>
+    </main>
+    <template id="controls">
+      <label
+        >可用模型<input
+          name="models"
+          placeholder="留空共享全部模型"
+          autocomplete="off"
+      /></label>
+      <p class="hint">用逗号分隔模型或路由组，例如 codex/*, group/work</p>
+      <button class="pick" type="button">从本机选择模型</button>
+      <label
+        >每日 Token 上限<input
+          type="number"
+          name="daily"
+          min="0"
+          max="1000000000000"
+          placeholder="留空不限量"
+      /></label>
+      <label class="check"
+        ><input type="checkbox" name="quotas" />允许查看供应商剩余额度</label
+      >
+      <label class="check"
+        ><input type="checkbox" name="awake" />共享时防止 Windows
+        自动休眠</label
+      >
+    </template>
+    <dialog id="catalog">
+      <form id="selection">
+        <h2>可用模型</h2>
+        <input type="search" placeholder="搜索模型" id="search" />
+        <div id="list"></div>
+        <div class="row">
+          <button id="apply" class="primary">使用所选模型</button
+          ><button id="cancel" type="button">关闭</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="confirm">
+      <form method="dialog">
+        <h2 id="question"></h2>
+        <p id="effect"></p>
+        <div class="row">
+          <button value="cancel">取消</button
+          ><button value="ok" class="danger">确认解除</button>
+        </div>
+      </form>
+    </dialog>
+  </body>
 </html>

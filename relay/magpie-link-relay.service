@@ -1,19 +1,21 @@
-// 需要时可通过环境变量覆盖监听地址/证书（均有默认值，中继本身不需要任何设备配置）
-// host 默认 127.0.0.1、port 默认 8787，配合 Caddy/Nginx 的 HTTPS 反向代理使用
 [Unit]
-Description=Magpie Link Relay (zero-config WebSocket relay for Magpie gateways)
+Description=Magpie Device Link relay
 After=network-online.target
 Wants=network-online.target
 
 [Service]
-Type=simple
-ExecStart=/root/.bun/bin/bun /opt/magpie-link/relay/server.mjs
-Restart=always
-RestartSec=2
+DynamicUser=yes
+EnvironmentFile=/etc/magpie-link.env
+ExecStart=/opt/magpie-link/link-relay
+Restart=on-failure
+RestartSec=3
 NoNewPrivileges=true
 PrivateTmp=true
-ProtectSystem=full
+ProtectSystem=strict
 ProtectHome=true
+MemoryMax=256M
+LimitNOFILE=512
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
 
 [Install]
 WantedBy=multi-user.target
